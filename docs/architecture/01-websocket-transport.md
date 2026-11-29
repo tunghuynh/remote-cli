@@ -660,3 +660,49 @@ with 1008 (`:47-50`); the client then sends one `register` frame carrying `devic
 Related: [the realtime stream](./02-realtime-stream.md) for what the frames become,
 [conversation handoff](./03-conversation-handoff.md) for the ids they carry,
 [the index](./README.md) for the rest of the set.
+
+
+### Queued turns and external CLI activity
+
+If a queued session has an app run, background work, or a busy Claude CLI registry
+entry, its queued message stays in the database. The dispatcher uses the same
+running-session definition as the chat UI. It rechecks that definition immediately
+before reserving a detached queued turn. This also covers a CLI still reporting busy
+after an app run has completed; it does not change how the app marks that run complete.
+
+If startup is refused, the gateway returns a typed reason. `session-busy` is waiting:
+it does not consume an attempt, set `failure`, or write an error log. The next scan
+can send the turn as soon as the session is idle. Missing sessions, unavailable
+providers, invalid agent snapshots and missing projects stop automatic retry immediately.
+Unknown startup exceptions are temporary: `MAX_STARTUP_ATTEMPTS` allows 3 attempts.
+
+The dispatcher stores `retry.attempts`, `retry.stopped` and `retry.lastFailure` in the
+existing queued-message JSON. A Host restart does not reset the limit. Paused messages
+stay in the database with `failure`; their QUEUED card says to edit and send again.
+Editing/re-sending or appending a new follow-up creates a fresh retry budget. If a new
+follow-up arrives during a failed claim, restore merges both messages and lets that
+new user action retry. Logs record a changed failure reason or the final stop, not
+every repeated failure. A turn already admitted to the provider is not automatically
+replayed, since replay could duplicate work.
+
+The scan does not wait for other sessions' turns to finish. Per-session guards and
+atomic claims prevent duplicate queued dispatch; scheduled turns serialize within each
+session across scans. Schedules retain their explicit interruptActiveRun behavior.
+Draft reconciliation makes no timer requests for a session that has never held a
+queued card. A pending card polls every 10 seconds. After a claim removes it, that
+interval continues for `QUEUED_RECOVERY_FAST_WINDOW_MS` (30 seconds), then changes to
+`QUEUED_RECOVERY_SLOW_INTERVAL_MS` (30 seconds). Paused cards also use the slow interval.
+Within the recovery window, a late restore is seen within 30 seconds in a visible tab, plus request time.
+Claim recovery stops after `QUEUED_RECOVERY_MAX_WINDOW_MS` (120 seconds) if the
+card does not return. The hook clears the timer and deletes the session history.
+This leaves time for startup refusal recovery without polling successful claims
+indefinitely. If the card returns before the deadline, normal card polling resumes.
+After the deadline, a later restore needs another hydration, such as reopening the
+chat. Paused cards remain visible and keep their 30-second reconciliation interval.
+The hook remembers recovery scopes across session switches. Editing/deleting clears
+the scope's watch; unmounting stops all timers. Hidden documents make no timer requests
+and reconcile when shown. This uses REST, not the browser-local drafts change event. The Stop button and Send anyway dialog are unchanged.
+
+The CLI registry is an observation, not a lock shared with external terminals. The
+last check prevents dispatch while the registry reports busy, but cannot stop a separate
+terminal from starting a turn after that check. No cross-process lease is introduced.
