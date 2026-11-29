@@ -3,6 +3,27 @@
 All notable changes to RemoteCLI will be documented in this file.
 
 
+## [1.3.2](https://github.com/tunghuynh/remote-cli/compare/v1.3.1...v1.3.2) (2026-11-29)
+
+### New Features
+
+* **agents:** delete a generated agent file from the Agents tab ([750cc28](https://github.com/tunghuynh/remote-cli/commit/750cc28f223734c8c7bc21f2f633476b3b9b35c9))
+
+### Bug Fixes
+
+* **queue:** bound startup retries and scope draft reconciliation ([1db28ec](https://github.com/tunghuynh/remote-cli/commit/1db28ec34320adeae6c89a374607b7cd4e32ff7f))
+* **queue:** stop claim recovery after a bounded window ([7e23915](https://github.com/tunghuynh/remote-cli/commit/7e23915e449a76f17a209caf863e974430c6ee9e))
+* **queue:** wait for CLI activity and retain startup failures ([50efae1](https://github.com/tunghuynh/remote-cli/commit/50efae1d6130c3d7d984e5bc5451a9dbbc7f7d55))
+* **sidebar:** tighten header top spacing and inset the provider filter ([95989aa](https://github.com/tunghuynh/remote-cli/commit/95989aa4491c56fe41ce98e8e418dffda5a0fb3e))
+
+### Tests
+
+* speed up the suites and merge table-shaped cases ([9f5b7e9](https://github.com/tunghuynh/remote-cli/commit/9f5b7e999c7a236f3e9743d2f5e79ef914d63e99))
+
+### Build
+
+* **package:** ship CHANGELOG.md in the npm package ([c880e40](https://github.com/tunghuynh/remote-cli/commit/c880e4086223a29206e4da5ad60a3c4ddfaa3a23))
+
 ## [1.3.1](https://github.com/tunghuynh/remote-cli/compare/v1.3.0...v1.3.1) (2026-11-27)
 
 ### Bug Fixes
