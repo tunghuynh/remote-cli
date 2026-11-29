@@ -20,7 +20,8 @@
     "public/",
     "scripts/fix-node-pty.js",
     "scripts/promote-dist-server.mjs",
-    "README.md"
+    "README.md",
+    "CHANGELOG.md"
   ],
   "scripts": {
     "dev": "concurrently --kill-others \"npm run server:dev\" \"npm run client\"",
