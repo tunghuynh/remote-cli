@@ -103,7 +103,64 @@ self.addEventListener('activate', event => {
   self.clients.claim();
 });
 
-// Push notification event
+// ---- Badge --------------------------------------------------------------------
+// The badge is the number of notifications still shown on this device, so a swipe
+// away or a tap lowers it with no bookkeeping. Where getNotifications() is missing
+// the count falls back to a counter kept in the cache (it can drift: a push that
+// replaces a notification by tag still counts once more).
+const BADGE_COUNTER_URL = '/__badge-count';
+const SESSION_KEY_PATTERN = /^[0-9a-f]{12}$/;
+
+const readBadgeCounter = async () => {
+  try {
+    const cache = await caches.open(CACHE_NAME);
+    const stored = await cache.match(BADGE_COUNTER_URL);
+    return stored ? Number(await stored.text()) || 0 : 0;
+  } catch {
+    return 0;
+  }
+};
+
+const writeBadgeCounter = async count => {
+  try {
+    const cache = await caches.open(CACHE_NAME);
+    await cache.put(BADGE_COUNTER_URL, new Response(String(count)));
+  } catch {
+    // The badge is a convenience; never fail a push over it.
+  }
+};
+
+const countBadge = async delta => {
+  if (typeof self.registration.getNotifications === 'function') {
+    try {
+      return (await self.registration.getNotifications()).length;
+    } catch {
+      // fall through to the counter
+    }
+  }
+  const next = Math.max(0, (await readBadgeCounter()) + delta);
+  await writeBadgeCounter(next);
+  return next;
+};
+
+// Best effort and the only place the badge is set. 'delta' is the change the caller
+// just made, used only by the counter fallback.
+const updateBadge = async delta => {
+  try {
+    const count = await countBadge(delta);
+    if (count > 0) {
+      await self.navigator.setAppBadge?.(count);
+    } else {
+      await self.navigator.clearAppBadge?.();
+    }
+  } catch {
+    // Unsupported, or the user turned badges off for this app.
+  }
+};
+
+// ---- Push ---------------------------------------------------------------------
+// Handles both payload shapes: the current one (title/body plus data.code/tag/token)
+// and the older fixed one, so an older server and this worker keep working together.
 self.addEventListener('push', event => {
   if (!event.data) return;
 
@@ -114,43 +171,100 @@ self.addEventListener('push', event => {
     payload = { title: 'RemoteCLI', body: event.data.text() };
   }
 
+  const data = payload.data || {};
   const options = {
     body: payload.body || '',
     icon: '/logo-256.png',
     badge: '/logo-128.png',
-    data: payload.data || {},
-    tag: payload.data?.tag || `${payload.data?.sessionId || 'global'}:${payload.data?.code || 'default'}`,
+    data,
+    tag: data.tag || (data.sessionId ? data.sessionId + ':' + (data.code || 'default') : 'global:' + (data.code || 'default')),
     renotify: true
   };
 
+  // Every push must show a notification: Safari revokes the permission otherwise.
   event.waitUntil(
-    self.registration.showNotification(payload.title || 'RemoteCLI', options)
+    self.registration.showNotification(payload.title || 'RemoteCLI', options).then(() => updateBadge(1))
   );
 });
 
-// Notification click event
+// ---- Click --------------------------------------------------------------------
+// Resolves true once the page confirms it received the message. A page that never
+// answers (a Remote tab, a frozen tab) must not swallow the tap.
+const postWithAck = (client, message) => new Promise(resolve => {
+  const channel = new MessageChannel();
+  const timer = setTimeout(() => resolve(false), 1500);
+  channel.port1.onmessage = () => {
+    clearTimeout(timer);
+    resolve(true);
+  };
+  try {
+    client.postMessage(message, [channel.port2]);
+  } catch {
+    clearTimeout(timer);
+    resolve(false);
+  }
+});
+
+const handleNotificationClick = async notification => {
+  const data = notification.data || {};
+  const scope = self.registration.scope;
+  const token = typeof data.token === 'string' && data.token ? data.token : null;
+  const legacySessionId = typeof data.sessionId === 'string' && data.sessionId ? data.sessionId : null;
+
+  const message = token
+    ? { type: 'notification:open', token }
+    : {
+        type: 'notification:navigate',
+        sessionId: legacySessionId,
+        provider: data.provider || null,
+        urlPath: legacySessionId ? '/session/' + legacySessionId : '/'
+      };
+  const openUrl = token
+    ? scope + '?n=' + encodeURIComponent(token)
+    : legacySessionId
+      ? new URL('session/' + legacySessionId, scope).href
+      : scope;
+
+  const clientList = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  const candidates = clientList
+    .filter(client => client.url.startsWith(scope))
+    .sort((a, b) => Number(b.visibilityState === 'visible') - Number(a.visibilityState === 'visible'));
+
+  for (const client of candidates) {
+    try {
+      await client.focus();
+    } catch {
+      // Not allowed for this client; the message may still arrive.
+    }
+    if (await postWithAck(client, message)) return;
+  }
+  await self.clients.openWindow(openUrl);
+};
+
 self.addEventListener('notificationclick', event => {
   event.notification.close();
-
-  const sessionId = event.notification.data?.sessionId;
-  const provider = event.notification.data?.provider || null;
-  const urlPath = sessionId ? `/session/${sessionId}` : '/';
-
   event.waitUntil(
-    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async clientList => {
-      for (const client of clientList) {
-        if (client.url.includes(self.location.origin)) {
-          await client.focus();
-          client.postMessage({
-            type: 'notification:navigate',
-            sessionId: sessionId || null,
-            provider,
-            urlPath
-          });
-          return;
-        }
-      }
-      return self.clients.openWindow(urlPath);
-    })
+    handleNotificationClick(event.notification).finally(() => updateBadge(-1))
   );
+});
+
+// A swipe away closes the notification without a click.
+self.addEventListener('notificationclose', event => {
+  event.waitUntil(updateBadge(-1));
+});
+
+// The page asks to dismiss the notifications of the session it just opened. Others stay.
+self.addEventListener('message', event => {
+  const message = event.data;
+  if (!message || message.type !== 'notification:dismiss') return;
+  if (typeof message.sessionKey !== 'string' || !SESSION_KEY_PATTERN.test(message.sessionKey)) return;
+  if (typeof self.registration.getNotifications !== 'function') return;
+
+  event.waitUntil((async () => {
+    const shown = await self.registration.getNotifications();
+    shown
+      .filter(notification => (notification.tag || '').startsWith(message.sessionKey + ':'))
+      .forEach(notification => notification.close());
+    await updateBadge(0);
+  })());
 });

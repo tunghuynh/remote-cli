@@ -9,6 +9,10 @@ import 'katex/dist/katex.min.css'
 // Initialize i18n
 import '@/modules/i18n'
 import { isTargetMode } from '@/shared/transport/target-context'
+import {
+  captureNotificationTokenFromLocation,
+  listenForNotificationOpenMessages,
+} from '@/shared/notificationDeepLink'
 
 // The application proper. main.tsx imports this only after the transport
 // bootstrap ran, so that in a Remote tab no module reads storage before the
@@ -57,6 +61,13 @@ if ('serviceWorker' in navigator && !isTargetMode()) {
   navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).catch(err => {
     console.warn('Service worker registration failed:', err);
   });
+}
+
+// A tapped push notification arrives here before any login or lock screen decides
+// what to show, so its token is parked now and resolved once the workspace mounts.
+if (!isTargetMode()) {
+  captureNotificationTokenFromLocation();
+  listenForNotificationOpenMessages();
 }
 
 const rootElement = document.getElementById('root')

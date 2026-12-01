@@ -1,7 +1,11 @@
+import crypto from 'node:crypto';
+import path from 'node:path';
+
 import webPush from 'web-push';
 
-import { notificationPreferencesDb, pushSubscriptionsDb, sessionsDb } from '@/modules/database/index.js';
+import { notificationPreferencesDb, projectsDb, pushSubscriptionsDb, sessionsDb } from '@/modules/database/index.js';
 import { sendDesktopNotification as sendDesktopNotificationToClients } from '@/modules/notifications/services/desktop-notification-clients.service.js';
+import { deriveSessionKey, issueNotificationToken } from '@/modules/notifications/services/notification-token.service.js';
 
 const KIND_TO_PREF_KEY = {
   action_required: 'actionRequired',
@@ -177,11 +181,75 @@ function buildNotificationPayload(event) {
   };
 }
 
-function sendWebPushPayload(userId, payload) {
+// Static notice per event code. The web push body is built only from this text and
+// the project name: never from tool names, error text or agent messages, which can
+// carry file paths, commands or secrets onto a lock screen.
+const WEB_PUSH_TEXT = {
+  'permission.required': 'Cần bạn duyệt',
+  'run.stopped': 'Đã xong',
+  'run.background_completed': 'Việc nền đã xong',
+  'run.failed': 'Lỗi',
+  'agent.notification': 'Cần chú ý',
+  'push.enabled': 'Đã bật thông báo'
+};
+const WEB_PUSH_FALLBACK_TEXT = 'Có thông báo mới';
+const WEB_PUSH_TTL_SECONDS = 24 * 60 * 60;
+
+function resolveProjectName(sessionRow) {
+  if (!sessionRow?.project_path) {
+    return null;
+  }
+
+  const customName = projectsDb.getCustomProjectName(sessionRow.project_path);
+  return normalizeSessionName(customName || path.basename(sessionRow.project_path));
+}
+
+/**
+ * Builds the push that browsers receive. It deliberately differs from the shared
+ * payload: it carries a sealed token instead of the session id, and no session
+ * name (which is derived from the conversation).
+ */
+function buildWebPushPayload(event) {
+  const row = event.sessionId && event.provider && event.provider !== 'system'
+    ? resolveSessionRow(event.sessionId, event.provider)
+    : null;
+  const projectName = resolveProjectName(row);
+  const notice = WEB_PUSH_TEXT[event.code] || WEB_PUSH_FALLBACK_TEXT;
+  const tokenUserId = Number(event.userId);
+  const canDeepLink = Boolean(row && !row.isArchived && Number.isInteger(tokenUserId) && tokenUserId > 0);
+
+  // Pushes of one kind for one session replace each other. Approvals are distinct
+  // requests, so each gets its own tag and none is hidden by a later one.
+  const tagParts = [canDeepLink ? deriveSessionKey(row.session_id) : 'global', event.code];
+  if (event.code === 'permission.required') {
+    tagParts.push(crypto.randomBytes(4).toString('hex'));
+  }
+
+  const data = { code: event.code, tag: tagParts.join(':'), projectName };
+  if (canDeepLink) {
+    data.token = issueNotificationToken({
+      userId: tokenUserId,
+      sessionId: row.session_id,
+      provider: row.provider
+    });
+  }
+
+  return {
+    title: projectName || 'RemoteCLI',
+    body: notice,
+    data
+  };
+}
+
+function sendWebPushPayload(userId, event) {
   const subscriptions = pushSubscriptionsDb.getSubscriptions(userId);
   if (!subscriptions.length) return Promise.resolve();
 
-  const serializedPayload = JSON.stringify({ title: 'RemoteCLI', body: 'Có kết quả mới', data: { url: '/' } });
+  const serializedPayload = JSON.stringify(buildWebPushPayload({ ...event, userId }));
+  const pushOptions = {
+    TTL: WEB_PUSH_TTL_SECONDS,
+    urgency: event.code === 'permission.required' ? 'high' : 'normal'
+  };
   return Promise.allSettled(
     subscriptions.map((sub) =>
       webPush.sendNotification(
@@ -192,7 +260,8 @@ function sendWebPushPayload(userId, payload) {
             auth: sub.keys_auth
           }
         },
-        serializedPayload
+        serializedPayload,
+        pushOptions
       )
     )
   ).then((results) => {
@@ -201,6 +270,9 @@ function sendWebPushPayload(userId, payload) {
         const statusCode = result.reason?.statusCode;
         if (statusCode === 410 || statusCode === 404) {
           pushSubscriptionsDb.removeSubscription(subscriptions[index].endpoint);
+        } else {
+          // A rejected VAPID subject or malformed request would otherwise fail silently.
+          console.warn(`Web push rejected by the push service (status ${statusCode ?? 'unknown'})`);
         }
       }
     });
@@ -213,7 +285,9 @@ const notificationChannels = [
     // TODO: Web push still uses push_subscriptions. Do not remove that table until
     // browser push subscriptions are migrated into notification_channel_endpoints.
     isEnabled: (preferences) => Boolean(preferences?.channels?.webPush),
-    send: ({ userId, payload }) => sendWebPushPayload(userId, payload)
+    // async: building the payload reads the database, and a failure there must reach the
+    // channel's catch instead of escaping notifyUserIfEnabled into the provider runtimes.
+    send: async ({ userId, event }) => sendWebPushPayload(userId, event)
   },
   {
     id: 'desktop',
