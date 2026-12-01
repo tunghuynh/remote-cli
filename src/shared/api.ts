@@ -504,6 +504,8 @@ export const api = {
       get(`/api/providers/${encodeURIComponent(provider)}/cli`),
     updateCli: (provider: string) =>
       post(`/api/providers/${encodeURIComponent(provider)}/cli/update`),
+    identity: (provider: string, projectPath: string) =>
+      get(`/api/providers/${encodeURIComponent(provider)}/identity?path=${encodeURIComponent(projectPath)}`),
     claudeSettingsPermissions: () => get('/api/providers/claude/settings-permissions'),
 
     models: (provider: string) => get(`/api/providers/${provider}/models`),

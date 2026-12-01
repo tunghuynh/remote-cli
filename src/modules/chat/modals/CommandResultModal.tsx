@@ -14,6 +14,7 @@ import {
   Sparkles,
   TerminalSquare,
   Timer,
+  UserRound,
   Loader2,
   X,
 } from 'lucide-react';
@@ -21,10 +22,12 @@ import {
 import { Badge, Button, Dialog, DialogContent, DialogTitle, Input } from '@/shared/ui';
 import type {
   LLMProvider,
+  ProviderIdentityKind,
   ProviderModelActions,
   ProviderModelOption,
   ProviderModelsDefinition,CommandModalPayload,CostCommandData,HelpCommandData,ModelCommandData,StatusCommandData
 } from '@/shared/types';
+import { buildUsageRows } from '@/modules/chat/modals/statusUsageRows';
 import ModelLibraryPanel from '@/modules/chat/modals/ModelLibraryPanel';
 
 type CommandResultModalProps = {
@@ -93,7 +96,7 @@ function MetricCard({
   label: string;
   value: string;
   icon: typeof Activity;
-  tone?: 'neutral' | 'primary' | 'success';
+  tone?: 'neutral' | 'primary' | 'success' | 'warning' | 'danger';
   compact?: boolean;
 }) {
   const toneClass =
@@ -101,7 +104,11 @@ function MetricCard({
       ? 'border-primary/35 bg-primary/10 text-primary'
       : tone === 'success'
         ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-300'
-        : 'border-border/70 bg-background/75 text-muted-foreground';
+        : tone === 'warning'
+          ? 'border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-300'
+          : tone === 'danger'
+            ? 'border-red-500/40 bg-red-500/10 text-red-600 dark:text-red-300'
+            : 'border-border/70 bg-background/75 text-muted-foreground';
 
   return (
     <div
@@ -497,7 +504,19 @@ function CostContent({ data }: { data: CostCommandData }) {
   );
 }
 
+/** What the status popup calls each kind of sign-in; the value beside it is the organization, email or proxy host. */
+const IDENTITY_KIND_LABELS: Record<ProviderIdentityKind, string> = {
+  team: 'Claude Team org',
+  personal: 'Claude account',
+  gateway: 'Proxy',
+  'api-key': 'API key',
+  'oauth-token': 'Token login',
+  cloud: 'Cloud provider',
+  unknown: 'Account',
+};
+
 function StatusContent({ data }: { data: StatusCommandData }) {
+  const [openedAt] = useState(Date.now);
   const memoryRssMb = data.memoryUsage?.rssMb;
   const rows = [
     { label: 'Package', value: data.packageName || 'claude-code-ui', icon: Package },
@@ -505,14 +524,24 @@ function StatusContent({ data }: { data: StatusCommandData }) {
     { label: 'Uptime', value: data.uptime || 'Unknown', icon: Timer },
     { label: 'Provider', value: getProviderLabel(data.provider, data.provider || 'Unknown'), icon: Server, tone: 'primary' as const },
     { label: 'Model', value: data.model || 'Unknown', icon: Cpu },
+    ...(data.identity && data.identity.kind !== 'unknown'
+      ? [{ label: IDENTITY_KIND_LABELS[data.identity.kind], value: data.identity.label, icon: UserRound }]
+      : []),
+    ...(data.identity?.detail ? [{ label: 'Account detail', value: data.identity.detail, icon: BadgeCheck }] : []),
+    ...buildUsageRows(data.usage, openedAt).map((row) => ({
+      label: row.label,
+      value: row.value,
+      icon: row.label === 'Usage as of' ? Timer : Gauge,
+      tone: row.tone,
+    })),
     { label: 'Node.js', value: data.nodeVersion || 'Unknown', icon: TerminalSquare },
     { label: 'Platform', value: data.platform || 'Unknown', icon: Activity },
     { label: 'Memory', value: typeof memoryRssMb === 'number' ? `${memoryRssMb} MB RSS` : 'Unknown', icon: Gauge },
   ];
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between rounded-3xl border border-emerald-500/25 bg-emerald-500/10 p-4">
+    <div className="h-full space-y-3 overflow-y-auto overscroll-contain">
+      <div className="flex items-center justify-between rounded-2xl border border-emerald-500/25 bg-emerald-500/10 p-3 sm:rounded-3xl sm:p-4">
         <div className="flex items-center gap-3">
           <span className="relative flex h-3 w-3">
             <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
@@ -526,9 +555,9 @@ function StatusContent({ data }: { data: StatusCommandData }) {
         <Badge className="rounded-full bg-emerald-500 text-white hover:bg-emerald-500">Healthy</Badge>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
         {rows.map((row) => (
-          <MetricCard key={row.label} label={row.label} value={String(row.value)} icon={row.icon} tone={row.tone} />
+          <MetricCard key={row.label} label={row.label} value={String(row.value)} icon={row.icon} tone={row.tone} compact />
         ))}
       </div>
     </div>

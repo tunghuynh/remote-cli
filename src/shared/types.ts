@@ -7,6 +7,32 @@ import type { NavigateFunction } from 'react-router-dom';
 /** Identifies which coding-agent CLI backs a session, project selection or model list. */
 export type LLMProvider = 'claude' | 'cursor' | 'codex' | 'opencode';
 
+/** How a provider session is authenticated, reduced to what the UI shows: never a key, token or full base URL. */
+export type ProviderIdentityKind = 'team' | 'personal' | 'gateway' | 'api-key' | 'oauth-token' | 'cloud' | 'unknown';
+
+export type ProviderIdentity = {
+  provider: LLMProvider;
+  kind: ProviderIdentityKind;
+  /** Short name for the title badge: organization, email, proxy host, "API key". */
+  label: string;
+  /** Extra line for the status popup: email and plan, token or key source. */
+  detail?: string;
+};
+
+/** One rate-limit window of a provider account (five_hour, seven_day, ...). Utilization is a 0-1 fraction; resetsAt is epoch seconds. */
+export type ProviderUsageWindow = {
+  type: string;
+  utilization?: number;
+  resetsAt?: number;
+  status: 'allowed' | 'allowed_warning' | 'rejected';
+};
+
+/** The windows a provider last reported for a project folder, and when (epoch ms). */
+export type ProviderUsageSnapshot = {
+  observedAt: number;
+  windows: ProviderUsageWindow[];
+};
+
 /** One selectable model in a provider's model menu, including its optional reasoning-effort choices. */
 export type ProviderModelOption = {
   value: string;
@@ -742,6 +768,10 @@ export type StatusCommandData = {
   uptime?: string;
   model?: string;
   provider?: string;
+  /** Which account or proxy the active provider uses for this project; absent when it cannot be resolved. */
+  identity?: ProviderIdentity;
+  /** Rate-limit windows last reported for this project's account; absent until a session there reports one. */
+  usage?: ProviderUsageSnapshot;
   nodeVersion?: string;
   platform?: string;
   pid?: number;

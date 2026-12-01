@@ -3,6 +3,12 @@
 All notable changes to RemoteCLI will be documented in this file.
 
 
+## [1.3.3-beta](https://github.com/tunghuynh/remote-cli/compare/v1.3.2...v1.3.3-beta) (2026-12-01)
+
+### New Features
+
+* **status:** show account and proxy identity in /status and chat title ([ac676c5](https://github.com/tunghuynh/remote-cli/commit/ac676c53d5fe9d8ef195ffd3d63921a36f32abd5))
+
 ## [1.3.2](https://github.com/tunghuynh/remote-cli/compare/v1.3.1...v1.3.2) (2026-11-29)
 
 ### New Features

@@ -31,6 +31,7 @@ import {
   CLAUDE_PREDEFINED_MODELS,
   CLAUDE_ULTRACODE_EFFORT
 } from '@/modules/providers/list/claude/claude-models.provider.js';
+import { providerUsageService, readClaudeRateLimitWindows } from '@/modules/providers/services/provider-usage.service.js';
 import { resolveClaudeCodeExecutablePath } from '@/shared/claude-cli-path.js';
 import {
   createNotificationEvent,
@@ -1321,6 +1322,10 @@ async function queryClaudeSDK(
         }
       } else {
         // session_id already captured
+      }
+
+      if (message.type === 'rate_limit_event') {
+        providerUsageService.record('claude', options.cwd, readClaudeRateLimitWindows(message.rate_limit_info));
       }
 
       // Transform and normalize message via adapter

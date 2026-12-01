@@ -41,7 +41,7 @@ export const ROUTE_MODULES: readonly RouteModule[] = [
   { prefix: '/api/agent-monitor', file: 'modules/agent-monitor/agent-monitor.routes.ts', mountedAs: 'agentMonitorRoutes', registrations: 3 },
   { prefix: '/api/browser-use-mcp', file: 'modules/browser-use/browser-use-mcp.routes.ts', mountedAs: 'browserUseMcpRoutes', registrations: 1 },
   { prefix: '/api/browser-use', file: 'modules/browser-use/browser-use.routes.ts', mountedAs: 'browserUseRoutes', registrations: 8 },
-  { prefix: '/api/providers', file: 'modules/providers/provider.routes.ts', mountedAs: 'providerRoutes', registrations: 35 },
+  { prefix: '/api/providers', file: 'modules/providers/provider.routes.ts', mountedAs: 'providerRoutes', registrations: 36 },
   { prefix: '/api/scheduled-messages', file: 'modules/scheduled-messages/scheduled-messages.routes.ts', mountedAs: 'scheduledMessagesRoutes', registrations: 3 },
   { prefix: '/api/agent', file: 'modules/agent/agent.routes.ts', mountedAs: 'agentRoutes', registrations: 1 },
   { prefix: '/api/voice', file: 'modules/voice/voice.routes.ts', mountedAs: 'voiceRoutes', registrations: 3 },
