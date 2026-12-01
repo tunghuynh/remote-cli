@@ -19,6 +19,20 @@ export type ProviderIdentity = {
   detail?: string;
 };
 
+/** One rate-limit window of a provider account (five_hour, seven_day, ...). Utilization is a 0-1 fraction; resetsAt is epoch seconds. */
+export type ProviderUsageWindow = {
+  type: string;
+  utilization?: number;
+  resetsAt?: number;
+  status: 'allowed' | 'allowed_warning' | 'rejected';
+};
+
+/** The windows a provider last reported for a project folder, and when (epoch ms). */
+export type ProviderUsageSnapshot = {
+  observedAt: number;
+  windows: ProviderUsageWindow[];
+};
+
 /** One selectable model in a provider's model menu, including its optional reasoning-effort choices. */
 export type ProviderModelOption = {
   value: string;
@@ -756,6 +770,8 @@ export type StatusCommandData = {
   provider?: string;
   /** Which account or proxy the active provider uses for this project; absent when it cannot be resolved. */
   identity?: ProviderIdentity;
+  /** Rate-limit windows last reported for this project's account; absent until a session there reports one. */
+  usage?: ProviderUsageSnapshot;
   nodeVersion?: string;
   platform?: string;
   pid?: number;
