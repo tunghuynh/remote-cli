@@ -162,18 +162,25 @@ const updateBadge = async delta => {
 // Handles both payload shapes: the current one (title/body plus data.code/tag/token)
 // and the older fixed one, so an older server and this worker keep working together.
 self.addEventListener('push', event => {
-  if (!event.data) return;
-
-  let payload;
-  try {
-    payload = event.data.json();
-  } catch {
-    payload = { title: 'RemoteCLI', body: event.data.text() };
+  let payload = {};
+  if (event.data) {
+    try {
+      payload = event.data.json();
+    } catch {
+      try {
+        payload = { body: event.data.text() };
+      } catch {
+        payload = {};
+      }
+    }
+  }
+  if (!payload || typeof payload !== 'object') {
+    payload = { body: String(payload) };
   }
 
-  const data = payload.data || {};
+  const data = payload.data && typeof payload.data === 'object' ? payload.data : {};
   const options = {
-    body: payload.body || '',
+    body: payload.body || 'Có thông báo mới',
     icon: '/logo-256.png',
     badge: '/logo-128.png',
     data,
@@ -190,9 +197,11 @@ self.addEventListener('push', event => {
 // ---- Click --------------------------------------------------------------------
 // Resolves true once the page confirms it received the message. A page that never
 // answers (a Remote tab, a frozen tab) must not swallow the tap.
-const postWithAck = (client, message) => new Promise(resolve => {
+const CLICK_ACK_DEADLINE_MS = 1000;
+
+const postWithAck = (client, message, timeoutMs) => new Promise(resolve => {
   const channel = new MessageChannel();
-  const timer = setTimeout(() => resolve(false), 1500);
+  const timer = setTimeout(() => resolve(false), timeoutMs);
   channel.port1.onmessage = () => {
     clearTimeout(timer);
     resolve(true);
@@ -217,12 +226,12 @@ const handleNotificationClick = async notification => {
         type: 'notification:navigate',
         sessionId: legacySessionId,
         provider: data.provider || null,
-        urlPath: legacySessionId ? '/session/' + legacySessionId : '/'
+        urlPath: legacySessionId ? '/session/' + encodeURIComponent(legacySessionId) : '/'
       };
   const openUrl = token
     ? scope + '?n=' + encodeURIComponent(token)
     : legacySessionId
-      ? new URL('session/' + legacySessionId, scope).href
+      ? new URL('session/' + encodeURIComponent(legacySessionId), scope).href
       : scope;
 
   const clientList = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
@@ -230,15 +239,27 @@ const handleNotificationClick = async notification => {
     .filter(client => client.url.startsWith(scope))
     .sort((a, b) => Number(b.visibilityState === 'visible') - Number(a.visibilityState === 'visible'));
 
+  // Browsers allow openWindow only for a short time after the tap (Firefox about a
+  // second), so every candidate shares one deadline instead of one timeout each.
+  // focus() comes first: a suspended Home Screen app only receives the message once
+  // it is in front. A page that does not answer (a Remote tab) is simply passed over
+  // and the next focus() moves the user on.
+  const deadline = Date.now() + CLICK_ACK_DEADLINE_MS;
   for (const client of candidates) {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) break;
     try {
       await client.focus();
     } catch {
       // Not allowed for this client; the message may still arrive.
     }
-    if (await postWithAck(client, message)) return;
+    if (await postWithAck(client, message, Math.max(1, deadline - Date.now()))) return;
   }
-  await self.clients.openWindow(openUrl);
+  try {
+    await self.clients.openWindow(openUrl);
+  } catch {
+    // The click window has closed; there is nothing more to do for this tap.
+  }
 };
 
 self.addEventListener('notificationclick', event => {

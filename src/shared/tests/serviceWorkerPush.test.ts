@@ -216,3 +216,58 @@ describe('service worker notification click', () => {
     expect(sw.clients.openWindow).toHaveBeenCalled();
   });
 });
+
+describe('service worker edge cases', () => {
+  const clickEvent = (data: Record<string, unknown>) => ({ notification: { data, close: vi.fn() } });
+  const silentPage = () => ({
+    url: SCOPE,
+    visibilityState: 'visible',
+    focus: vi.fn(async () => {}),
+    postMessage: vi.fn(),
+  });
+
+  it('shows a notification even for an empty push', async () => {
+    const sw = loadServiceWorker();
+    await sw.fire('push', { data: null });
+
+    expect(sw.registration.showNotification).toHaveBeenCalledWith('RemoteCLI', expect.objectContaining({
+      body: 'Có thông báo mới',
+      tag: 'global:default',
+    }));
+  });
+
+  it('shows a notification for a push whose JSON is not an object', async () => {
+    const sw = loadServiceWorker();
+    await sw.fire('push', { data: { json: () => null, text: () => 'null' } });
+    await sw.fire('push', { data: { json: () => 42, text: () => '42' } });
+    await sw.fire('push', { data: { json: () => ({ title: 't', body: 'b', data: 'oops' }), text: () => '' } });
+
+    expect(sw.registration.showNotification).toHaveBeenCalledTimes(3);
+  });
+
+  it('waits one shared deadline for unresponsive pages before opening a window', async () => {
+    vi.useFakeTimers();
+    const sw = loadServiceWorker();
+    sw.clients.matchAll.mockResolvedValue([silentPage(), silentPage(), silentPage()]);
+
+    const done = sw.fire('notificationclick', clickEvent({ token: 'tok_deadline' }));
+    await vi.advanceTimersByTimeAsync(1100);
+    await done;
+
+    expect(sw.clients.openWindow).toHaveBeenCalledWith(`${SCOPE}?n=tok_deadline`);
+  });
+
+  it('does not fail the click when the browser refuses to open a window', async () => {
+    const sw = loadServiceWorker();
+    sw.clients.openWindow.mockRejectedValue(new Error('click window closed'));
+
+    await expect(sw.fire('notificationclick', clickEvent({ token: 'tok_refused' }))).resolves.toBeUndefined();
+  });
+
+  it('encodes a legacy session id in the URL it opens', async () => {
+    const sw = loadServiceWorker();
+    await sw.fire('notificationclick', clickEvent({ sessionId: 'a b/c' }));
+
+    expect(sw.clients.openWindow).toHaveBeenCalledWith(`${SCOPE}session/a%20b%2Fc`);
+  });
+});

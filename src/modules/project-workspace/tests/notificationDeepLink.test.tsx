@@ -112,3 +112,78 @@ describe('ProjectEffects notification token', () => {
     expect(navigate).not.toHaveBeenCalled();
   });
 });
+
+describe('ProjectEffects notification token edge cases', () => {
+  const navigate = vi.fn();
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    window.sessionStorage.clear();
+    Object.defineProperty(navigator, 'serviceWorker', {
+      configurable: true,
+      value: {
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        ready: Promise.resolve({ active: { postMessage: vi.fn() } }),
+      },
+    });
+  });
+
+  it('does not resolve again when the router hands out a new navigate', async () => {
+    storePendingNotificationToken('tok_once');
+    resolveToken.mockRejectedValue(new Error('offline'));
+
+    const view = render(<ProjectEffects navigate={navigate} />);
+    await flush();
+    expect(resolveToken).toHaveBeenCalledTimes(1);
+
+    view.rerender(<ProjectEffects navigate={vi.fn()} />);
+    view.rerender(<ProjectEffects navigate={vi.fn()} />);
+    await flush();
+
+    expect(resolveToken).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a second tap that arrives while the first token is resolving', async () => {
+    let finishFirst: (response: Response) => void = () => {};
+    resolveToken
+      .mockImplementationOnce(() => new Promise<Response>((resolve) => { finishFirst = resolve; }))
+      .mockResolvedValueOnce(jsonResponse(200, { sessionId: 's-second', provider: 'claude', sessionKey: '0123456789ab' }));
+
+    storePendingNotificationToken('tok_first');
+    render(<ProjectEffects navigate={navigate} />);
+    await flush();
+
+    await act(async () => { storePendingNotificationToken('tok_second'); });
+    await act(async () => {
+      finishFirst(jsonResponse(200, { sessionId: 's-first', provider: 'claude', sessionKey: 'ba9876543210' }));
+    });
+    await flush();
+
+    expect(resolveToken).toHaveBeenNthCalledWith(1, 'tok_first');
+    expect(resolveToken).toHaveBeenNthCalledWith(2, 'tok_second');
+    expect(navigate).toHaveBeenLastCalledWith('/session/s-second');
+    expect(readPendingNotificationToken()).toBeNull();
+  });
+
+  it('goes home and drops the token when a 200 answer is not JSON', async () => {
+    storePendingNotificationToken('tok_html');
+    resolveToken.mockResolvedValue({ ok: true, status: 200, json: async () => { throw new SyntaxError('<html>'); } } as unknown as Response);
+
+    render(<ProjectEffects navigate={navigate} />);
+    await flush();
+
+    expect(navigate).toHaveBeenCalledWith('/');
+    expect(readPendingNotificationToken()).toBeNull();
+  });
+
+  it('encodes the session id in the path it opens', async () => {
+    storePendingNotificationToken('tok_encode');
+    resolveToken.mockResolvedValue(jsonResponse(200, { sessionId: 'a b/c', provider: 'claude', sessionKey: '0123456789ab' }));
+
+    render(<ProjectEffects navigate={navigate} />);
+    await flush();
+
+    expect(navigate).toHaveBeenCalledWith('/session/a%20b%2Fc');
+  });
+});

@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 
 import { usePaletteOpsRegister } from '@/modules/command-palette';
 import { api } from '@/shared/api';
@@ -40,7 +40,7 @@ export default function ProjectEffects({
     setActiveTab('chat');
     setSidebarOpen(false);
     void refreshProjectsSilently();
-    navigate(sessionId ? `/session/${sessionId}` : '/');
+    navigate(sessionId ? `/session/${encodeURIComponent(sessionId)}` : '/');
   }, [navigate, refreshProjectsSilently, setActiveTab, setSidebarOpen]);
 
   // Message from a service worker that still sends the session id (before tokens).
@@ -68,12 +68,27 @@ export default function ProjectEffects({
     };
   }, [openSession]);
 
+  // The token effect must not restart whenever the router hands out a new navigate,
+  // so it reads the latest openSession through a ref.
+  const openSessionRef = useRef(openSession);
+  useEffect(() => {
+    openSessionRef.current = openSession;
+  });
+
   // A tapped notification's token, parked at the app root before login or unlock.
-  // It is dropped once the server answers, kept when the answer says nothing about
-  // the token itself (network failure, signed out), so a later mount tries again.
+  // It is dropped once the server answers (or the answer cannot be read), kept when
+  // the answer says nothing about the token itself (network failure, signed out), so
+  // a later mount tries again.
   useEffect(() => {
     let cancelled = false;
     let resolving = false;
+
+    const dropToken = (token: string) => {
+      // A second tap may have parked a newer token while this one was resolving.
+      if (readPendingNotificationToken() === token) {
+        clearPendingNotificationToken();
+      }
+    };
 
     const resolvePendingToken = async () => {
       const token = readPendingNotificationToken();
@@ -89,22 +104,32 @@ export default function ProjectEffects({
         }
 
         if (response.ok) {
-          const resolved = await response.json();
-          clearPendingNotificationToken();
-          openSession(
-            typeof resolved.sessionId === 'string' ? resolved.sessionId : null,
-            typeof resolved.provider === 'string' ? resolved.provider : null,
+          let resolved: { sessionId?: unknown; provider?: unknown; sessionKey?: unknown } | null = null;
+          try {
+            resolved = await response.json();
+          } catch {
+            // An HTML body from a proxy: the token cannot be used, go home below.
+          }
+          dropToken(token);
+          openSessionRef.current(
+            typeof resolved?.sessionId === 'string' ? resolved.sessionId : null,
+            typeof resolved?.provider === 'string' ? resolved.provider : null,
           );
-          void dismissSessionNotifications(resolved.sessionKey);
+          void dismissSessionNotifications(resolved?.sessionKey);
         } else if (response.status === 404) {
           // Expired, forged, another user's, or the session is gone: open the home page.
-          clearPendingNotificationToken();
-          openSession(null, null);
+          dropToken(token);
+          openSessionRef.current(null, null);
         }
       } catch {
         // Offline or the request failed: the token stays for the next attempt.
       } finally {
         resolving = false;
+        // A different token was parked while this one was in flight.
+        const next = readPendingNotificationToken();
+        if (!cancelled && next && next !== token) {
+          void resolvePendingToken();
+        }
       }
     };
 
@@ -116,7 +141,7 @@ export default function ProjectEffects({
       cancelled = true;
       window.removeEventListener(NOTIFICATION_TOKEN_EVENT, handleTokenParked);
     };
-  }, [openSession]);
+  }, []);
 
   return null;
 }
