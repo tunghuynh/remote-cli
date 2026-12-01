@@ -528,8 +528,8 @@ function StatusContent({ data }: { data: StatusCommandData }) {
   ];
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between rounded-3xl border border-emerald-500/25 bg-emerald-500/10 p-4">
+    <div className="h-full space-y-3 overflow-y-auto overscroll-contain">
+      <div className="flex items-center justify-between rounded-2xl border border-emerald-500/25 bg-emerald-500/10 p-3 sm:rounded-3xl sm:p-4">
         <div className="flex items-center gap-3">
           <span className="relative flex h-3 w-3">
             <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
@@ -543,9 +543,9 @@ function StatusContent({ data }: { data: StatusCommandData }) {
         <Badge className="rounded-full bg-emerald-500 text-white hover:bg-emerald-500">Healthy</Badge>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
         {rows.map((row) => (
-          <MetricCard key={row.label} label={row.label} value={String(row.value)} icon={row.icon} tone={row.tone} />
+          <MetricCard key={row.label} label={row.label} value={String(row.value)} icon={row.icon} tone={row.tone} compact />
         ))}
       </div>
     </div>
