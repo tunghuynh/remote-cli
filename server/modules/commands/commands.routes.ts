@@ -10,6 +10,7 @@ type CommandsRouterDependencies = {
   homeDirectory(): string;
   appRoot: string;
   models: typeof import('../providers/index.js').providerModelsService;
+  identity?: typeof import('../providers/index.js').providerIdentityService;
   runtime: {
     uptime(): number;
     memoryUsage(): NodeJS.MemoryUsage;
@@ -384,6 +385,7 @@ Custom commands can be created in:
     const statusProvider = readModelProvider(context?.provider);
     const model = await resolveCommandModel(providerModelsService, statusProvider, context);
     const memoryUsage = process.memoryUsage();
+    const identity = await dependencies.identity?.getIdentity(statusProvider, context?.projectPath);
 
     return {
       type: "builtin",
@@ -395,6 +397,7 @@ Custom commands can be created in:
         uptimeSeconds: Math.floor(uptime),
         model,
         provider: statusProvider,
+        identity,
         nodeVersion: process.version,
         platform: process.platform,
         pid: process.pid,

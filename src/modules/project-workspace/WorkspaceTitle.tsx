@@ -1,9 +1,10 @@
 import { useTranslation } from 'react-i18next';
 
 import { LLMProviderLogo } from '@/shared/ui';
-import type { AppTab, Project, ProjectSession } from '@/shared/types';
+import type { AppTab, LLMProvider, Project, ProjectSession } from '@/shared/types';
 import { usePlugins } from '@/modules/plugins';
 import { getSessionTitle } from '@/shared/utils';
+import ProviderIdentityBadge from '@/modules/project-workspace/ProviderIdentityBadge';
 import { useSessionTitleRename } from '@/modules/project-workspace/hooks/useSessionTitleRename';
 
 type WorkspaceTitleProps = {
@@ -14,6 +15,16 @@ type WorkspaceTitleProps = {
   /** Persists a new title for a session; resolves false when the backend refuses it. */
   onRenameSession: (sessionId: string, summary: string) => Promise<boolean>;
 };
+
+/** The project name under the title, with the account the provider uses for it beside the name. */
+function ProjectNameLine({ project, provider, className }: { project: Project; provider: LLMProvider; className: string }) {
+  return (
+    <div className={`flex min-w-0 items-center gap-1.5 leading-tight text-muted-foreground ${className}`}>
+      <span className="truncate">{project.displayName}</span>
+      <ProviderIdentityBadge provider={provider} projectPath={project.fullPath || project.path} />
+    </div>
+  );
+}
 
 function getTabTitle(activeTab: AppTab, shouldShowTasksTab: boolean, t: (key: string) => string, pluginDisplayName?: string) {
   if (activeTab.startsWith('plugin:') && pluginDisplayName) {
@@ -113,19 +124,19 @@ export default function WorkspaceTitle({
                 {sessionTitle}
               </h2>
             )}
-            <div className="truncate text-[11px] leading-tight text-muted-foreground">{selectedProject.displayName}</div>
+            <ProjectNameLine project={selectedProject} provider={selectedSession.__provider ?? 'claude'} className="text-[11px]" />
           </div>
         ) : showChatNewSession ? (
           <div className="min-w-0">
             <h2 className="truncate text-base font-semibold leading-tight text-foreground">{t('mainContent.newSession')}</h2>
-            <div className="truncate text-xs leading-tight text-muted-foreground">{selectedProject.displayName}</div>
+            <ProjectNameLine project={selectedProject} provider="claude" className="text-xs" />
           </div>
         ) : (
           <div className="min-w-0">
             <h2 className="truncate text-sm font-semibold leading-tight text-foreground">
               {getTabTitle(activeTab, shouldShowTasksTab, t, pluginDisplayName)}
             </h2>
-            <div className="truncate text-[11px] leading-tight text-muted-foreground">{selectedProject.displayName}</div>
+            <ProjectNameLine project={selectedProject} provider={selectedSession?.__provider ?? 'claude'} className="text-[11px]" />
           </div>
         )}
       </div>

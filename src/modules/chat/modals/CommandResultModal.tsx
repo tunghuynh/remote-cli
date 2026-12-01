@@ -14,6 +14,7 @@ import {
   Sparkles,
   TerminalSquare,
   Timer,
+  UserRound,
   Loader2,
   X,
 } from 'lucide-react';
@@ -21,6 +22,7 @@ import {
 import { Badge, Button, Dialog, DialogContent, DialogTitle, Input } from '@/shared/ui';
 import type {
   LLMProvider,
+  ProviderIdentityKind,
   ProviderModelActions,
   ProviderModelOption,
   ProviderModelsDefinition,CommandModalPayload,CostCommandData,HelpCommandData,ModelCommandData,StatusCommandData
@@ -497,6 +499,17 @@ function CostContent({ data }: { data: CostCommandData }) {
   );
 }
 
+/** What the status popup calls each kind of sign-in; the value beside it is the organization, email or proxy host. */
+const IDENTITY_KIND_LABELS: Record<ProviderIdentityKind, string> = {
+  team: 'Claude Team org',
+  personal: 'Claude account',
+  gateway: 'Proxy',
+  'api-key': 'API key',
+  'oauth-token': 'Token login',
+  cloud: 'Cloud provider',
+  unknown: 'Account',
+};
+
 function StatusContent({ data }: { data: StatusCommandData }) {
   const memoryRssMb = data.memoryUsage?.rssMb;
   const rows = [
@@ -505,6 +518,10 @@ function StatusContent({ data }: { data: StatusCommandData }) {
     { label: 'Uptime', value: data.uptime || 'Unknown', icon: Timer },
     { label: 'Provider', value: getProviderLabel(data.provider, data.provider || 'Unknown'), icon: Server, tone: 'primary' as const },
     { label: 'Model', value: data.model || 'Unknown', icon: Cpu },
+    ...(data.identity && data.identity.kind !== 'unknown'
+      ? [{ label: IDENTITY_KIND_LABELS[data.identity.kind], value: data.identity.label, icon: UserRound }]
+      : []),
+    ...(data.identity?.detail ? [{ label: 'Account detail', value: data.identity.detail, icon: BadgeCheck }] : []),
     { label: 'Node.js', value: data.nodeVersion || 'Unknown', icon: TerminalSquare },
     { label: 'Platform', value: data.platform || 'Unknown', icon: Activity },
     { label: 'Memory', value: typeof memoryRssMb === 'number' ? `${memoryRssMb} MB RSS` : 'Unknown', icon: Gauge },
