@@ -82,6 +82,20 @@ export type ProviderIdentity = {
   detail?: string;
 };
 
+/** One rate-limit window of a provider account (five_hour, seven_day, ...). Utilization is a 0-1 fraction; resetsAt is epoch seconds. */
+export type ProviderUsageWindow = {
+  type: string;
+  utilization?: number;
+  resetsAt?: number;
+  status: 'allowed' | 'allowed_warning' | 'rejected';
+};
+
+/** The windows a provider last reported for a project folder, and when (epoch ms). */
+export type ProviderUsageSnapshot = {
+  observedAt: number;
+  windows: ProviderUsageWindow[];
+};
+
 /**
  * One selectable model row in a provider model catalog.
  */

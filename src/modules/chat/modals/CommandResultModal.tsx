@@ -27,6 +27,7 @@ import type {
   ProviderModelOption,
   ProviderModelsDefinition,CommandModalPayload,CostCommandData,HelpCommandData,ModelCommandData,StatusCommandData
 } from '@/shared/types';
+import { buildUsageRows } from '@/modules/chat/modals/statusUsageRows';
 import ModelLibraryPanel from '@/modules/chat/modals/ModelLibraryPanel';
 
 type CommandResultModalProps = {
@@ -95,7 +96,7 @@ function MetricCard({
   label: string;
   value: string;
   icon: typeof Activity;
-  tone?: 'neutral' | 'primary' | 'success';
+  tone?: 'neutral' | 'primary' | 'success' | 'warning' | 'danger';
   compact?: boolean;
 }) {
   const toneClass =
@@ -103,7 +104,11 @@ function MetricCard({
       ? 'border-primary/35 bg-primary/10 text-primary'
       : tone === 'success'
         ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-300'
-        : 'border-border/70 bg-background/75 text-muted-foreground';
+        : tone === 'warning'
+          ? 'border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-300'
+          : tone === 'danger'
+            ? 'border-red-500/40 bg-red-500/10 text-red-600 dark:text-red-300'
+            : 'border-border/70 bg-background/75 text-muted-foreground';
 
   return (
     <div
@@ -511,6 +516,7 @@ const IDENTITY_KIND_LABELS: Record<ProviderIdentityKind, string> = {
 };
 
 function StatusContent({ data }: { data: StatusCommandData }) {
+  const [openedAt] = useState(Date.now);
   const memoryRssMb = data.memoryUsage?.rssMb;
   const rows = [
     { label: 'Package', value: data.packageName || 'claude-code-ui', icon: Package },
@@ -522,6 +528,12 @@ function StatusContent({ data }: { data: StatusCommandData }) {
       ? [{ label: IDENTITY_KIND_LABELS[data.identity.kind], value: data.identity.label, icon: UserRound }]
       : []),
     ...(data.identity?.detail ? [{ label: 'Account detail', value: data.identity.detail, icon: BadgeCheck }] : []),
+    ...buildUsageRows(data.usage, openedAt).map((row) => ({
+      label: row.label,
+      value: row.value,
+      icon: row.label === 'Usage as of' ? Timer : Gauge,
+      tone: row.tone,
+    })),
     { label: 'Node.js', value: data.nodeVersion || 'Unknown', icon: TerminalSquare },
     { label: 'Platform', value: data.platform || 'Unknown', icon: Activity },
     { label: 'Memory', value: typeof memoryRssMb === 'number' ? `${memoryRssMb} MB RSS` : 'Unknown', icon: Gauge },

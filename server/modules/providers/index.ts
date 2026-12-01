@@ -6,6 +6,9 @@ export { providerRuntimeService } from './services/provider-runtime.service.js';
 // providerIdentityService: used by Commands to show the account behind the active provider in /status.
 export { providerIdentityService } from './services/provider-identity.service.js';
 
+// providerUsageService: used by Commands to show the last rate-limit windows of the project's account in /status.
+export { providerUsageService } from './services/provider-usage.service.js';
+
 // providerModelsService: used by Commands to list models and resolve the active session model.
 export { providerModelsService } from './services/provider-models.service.js';
 
