@@ -7,6 +7,18 @@ import type { NavigateFunction } from 'react-router-dom';
 /** Identifies which coding-agent CLI backs a session, project selection or model list. */
 export type LLMProvider = 'claude' | 'cursor' | 'codex' | 'opencode';
 
+/** How a provider session is authenticated, reduced to what the UI shows: never a key, token or full base URL. */
+export type ProviderIdentityKind = 'team' | 'personal' | 'gateway' | 'api-key' | 'oauth-token' | 'cloud' | 'unknown';
+
+export type ProviderIdentity = {
+  provider: LLMProvider;
+  kind: ProviderIdentityKind;
+  /** Short name for the title badge: organization, email, proxy host, "API key". */
+  label: string;
+  /** Extra line for the status popup: email and plan, token or key source. */
+  detail?: string;
+};
+
 /** One selectable model in a provider's model menu, including its optional reasoning-effort choices. */
 export type ProviderModelOption = {
   value: string;
@@ -742,6 +754,8 @@ export type StatusCommandData = {
   uptime?: string;
   model?: string;
   provider?: string;
+  /** Which account or proxy the active provider uses for this project; absent when it cannot be resolved. */
+  identity?: ProviderIdentity;
   nodeVersion?: string;
   platform?: string;
   pid?: number;

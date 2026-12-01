@@ -70,6 +70,18 @@ export type AuthenticatedWebSocketRequest = IncomingMessage & {
  */
 export type LLMProvider = 'claude' | 'codex' | 'cursor' | 'opencode';
 
+/** How a provider session is authenticated, reduced to what the UI shows: never a key, token or full base URL. */
+export type ProviderIdentityKind = 'team' | 'personal' | 'gateway' | 'api-key' | 'oauth-token' | 'cloud' | 'unknown';
+
+export type ProviderIdentity = {
+  provider: LLMProvider;
+  kind: ProviderIdentityKind;
+  /** Short name for the title badge: organization, email, proxy host, "API key". */
+  label: string;
+  /** Extra line for the status popup: email and plan, token or key source. */
+  detail?: string;
+};
+
 /**
  * One selectable model row in a provider model catalog.
  */
