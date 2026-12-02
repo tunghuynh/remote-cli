@@ -64,16 +64,37 @@ function ancestorsOf(sample: ProcessSample, pid: number): Set<number> {
  * The pids a kill must not touch: the server, everything above it, the rest of its tree, and the whole tree of every other
  * Claude root. The tree of `rootPid` (the one being killed) is taken out of that, because an app chat's Claude is itself a
  * child of the server.
+ *
+ * A live Claude session can sit ABOVE the server (the server was started from one of its tools). Its tree then holds the whole
+ * server tree, including the chat being killed, yet that chat is not one of its sessions: the tree of `rootPid` is taken out
+ * of such a root too. A Claude session nested INSIDE the tree being killed is a root of its own and stays protected with its
+ * descendants.
  */
 export function protectedSet(sample: ProcessSample, serverPid: number, otherRoots: readonly number[], rootPid: number): Set<number> {
   const target = new Set(treePids(sample, rootPid));
-  const guard = new Set<number>(ancestorsOf(sample, serverPid));
+  const aboveServer = ancestorsOf(sample, serverPid);
+  const guard = new Set<number>(aboveServer);
   for (const pid of treePids(sample, serverPid)) if (!target.has(pid)) guard.add(pid);
   for (const other of otherRoots) {
     if (other === rootPid) continue;
-    for (const pid of treePids(sample, other)) guard.add(pid);
+    const holdsServer = aboveServer.has(other);
+    for (const pid of treePids(sample, other)) {
+      if (holdsServer && target.has(pid)) continue;
+      guard.add(pid);
+    }
   }
   return guard;
+}
+
+/**
+ * Whether the live Claude root `other` holds `pid` as a process of one of ITS sessions: `pid` is in its tree, unless `other`
+ * only sits above the server (it started the server from a tool), in which case its tree holds every chat of the server
+ * without owning any of them. A root nested inside the pid's own tree still holds its own descendants.
+ * Consumed by: the Claude process lifecycle (providers module), which refuses to end a process that moved into another session.
+ */
+export function rootHoldsPid(sample: ProcessSample, serverPid: number, other: number, pid: number): boolean {
+  if (ancestorsOf(sample, serverPid).has(other)) return false;
+  return treePids(sample, other).includes(pid);
 }
 
 /**
