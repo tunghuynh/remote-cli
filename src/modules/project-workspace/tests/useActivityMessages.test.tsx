@@ -3,10 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { SessionStore } from '@/modules/chat';
 import { useActivityMessages } from '@/modules/project-workspace/agents/useActivityMessages';
+import type * as ChatModule from '@/modules/chat';
 
 // The store hands out normalized rows; the hook only needs "some rows" and the chat messages built from them.
 vi.mock('@/modules/chat', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/modules/chat')>()),
+  ...(await importOriginal<typeof ChatModule>()),
   normalizedToChatMessages: (rows: unknown[]) => rows,
 }));
 

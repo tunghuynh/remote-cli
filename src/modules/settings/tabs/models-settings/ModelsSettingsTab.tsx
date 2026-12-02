@@ -1,7 +1,7 @@
 import { Loader2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
-import ModelLibraryPanel from '@/modules/chat/modals/ModelLibraryPanel';
+import { ModelLibraryPanel } from '@/modules/chat';
 import { useProviderModelCatalog } from '@/modules/settings/hooks/useProviderModelCatalog';
 import SettingsSection from '@/modules/settings/SettingsSection';
 
