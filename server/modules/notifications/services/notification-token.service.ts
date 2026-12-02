@@ -9,6 +9,7 @@ import { ensureVapidKeys } from '@/modules/notifications/vapid-keys.service.js';
  * restart. Only the server that sealed it can open it.
  */
 
+/** How long a token stays valid. Consumed by: the token service itself and its tests (the expiry boundary). */
 export const NOTIFICATION_TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 const TOKEN_KEY_LABEL = 'notification-token-v1';
@@ -18,13 +19,13 @@ const AUTH_TAG_BYTES = 16;
 const MAX_TOKEN_LENGTH = 512;
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]+$/;
 
-export type NotificationTokenClaims = {
+type NotificationTokenClaims = {
   userId: number;
   sessionId: string;
   provider: string;
 };
 
-export type TokenOptions = {
+type TokenOptions = {
   /** Secret the keys are derived from; defaults to the VAPID private key. */
   secret?: string;
   /** Clock override so expiry can be tested without sleeping. */
@@ -39,6 +40,7 @@ function readSecret(options?: TokenOptions): string {
   return options?.secret ?? ensureVapidKeys().privateKey;
 }
 
+/** Seals the claims into an opaque token. Consumed by: the notification orchestrator (web push payload) and the token tests. */
 export function issueNotificationToken(claims: NotificationTokenClaims, options?: TokenOptions): string {
   const now = options?.now ?? Date.now;
   const iv = crypto.randomBytes(IV_BYTES);
@@ -53,7 +55,10 @@ export function issueNotificationToken(claims: NotificationTokenClaims, options?
   return Buffer.concat([iv, cipher.getAuthTag(), sealed]).toString('base64url');
 }
 
-/** Returns the claims, or null for any malformed, tampered or expired token. */
+/**
+ * Returns the claims, or null for any malformed, tampered or expired token.
+ * Consumed by: the notification deep-link service (resolving a tapped push) and the token tests.
+ */
 export function openNotificationToken(token: unknown, options?: TokenOptions): NotificationTokenClaims | null {
   if (typeof token !== 'string' || !token || token.length > MAX_TOKEN_LENGTH || !TOKEN_PATTERN.test(token)) {
     return null;
@@ -93,7 +98,8 @@ export function openNotificationToken(token: unknown, options?: TokenOptions): N
 }
 
 /**
- * Stable, opaque id for a session. It prefixes the notification tag so pushes
+ * Stable, opaque id for a session, consumed by: the notification orchestrator (tag of a web push) and the deep-link service
+ * (the key the page hands back to dismiss that session's notifications). It prefixes the notification tag so pushes
  * for one session replace each other, and lets the page tell the service worker
  * which notifications to dismiss, without either side seeing the session id.
  */

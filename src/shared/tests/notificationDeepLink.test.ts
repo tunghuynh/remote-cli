@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { NOTIFICATION_TOKEN_EVENT } from '@/shared/constants';
 import {
-  NOTIFICATION_TOKEN_EVENT,
   captureNotificationTokenFromLocation,
   clearPendingNotificationToken,
   dismissSessionNotifications,

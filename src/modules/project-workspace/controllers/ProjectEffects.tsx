@@ -2,8 +2,8 @@ import { useCallback, useEffect, useRef } from 'react';
 
 import { usePaletteOpsRegister } from '@/modules/command-palette';
 import { api } from '@/shared/api';
+import { NOTIFICATION_TOKEN_EVENT } from '@/shared/constants';
 import {
-  NOTIFICATION_TOKEN_EVENT,
   clearPendingNotificationToken,
   dismissSessionNotifications,
   readPendingNotificationToken,

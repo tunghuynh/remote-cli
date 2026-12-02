@@ -8,13 +8,12 @@
  * sessionStorage (this tab only) and consumed once the workspace is mounted.
  */
 
+import { NOTIFICATION_TOKEN_EVENT } from '@/shared/constants';
+
 const PENDING_TOKEN_KEY = 'remotecli.pendingNotificationToken';
 const TOKEN_QUERY_PARAM = 'n';
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{1,512}$/;
 const SESSION_KEY_PATTERN = /^[0-9a-f]{12}$/;
-
-/** Fired on window when a token is parked; the mounted workspace resolves it. */
-export const NOTIFICATION_TOKEN_EVENT = 'remotecli:notification-token';
 
 function readStorage(): Storage | null {
   try {
@@ -24,6 +23,7 @@ function readStorage(): Storage | null {
   }
 }
 
+/** Used by the service worker message listener below and the address-bar capture: parks a token and announces it. */
 export function storePendingNotificationToken(token: unknown): boolean {
   if (typeof token !== 'string' || !TOKEN_PATTERN.test(token)) {
     return false;
@@ -37,6 +37,7 @@ export function storePendingNotificationToken(token: unknown): boolean {
   return true;
 }
 
+/** Used by the project workspace (the token effect) to find a token waiting to be resolved. */
 export function readPendingNotificationToken(): string | null {
   try {
     const token = readStorage()?.getItem(PENDING_TOKEN_KEY) ?? null;
@@ -46,6 +47,7 @@ export function readPendingNotificationToken(): string | null {
   }
 }
 
+/** Used by the project workspace once the server has answered for a token, so it is not resolved twice. */
 export function clearPendingNotificationToken(): void {
   try {
     readStorage()?.removeItem(PENDING_TOKEN_KEY);
@@ -55,6 +57,7 @@ export function clearPendingNotificationToken(): void {
 }
 
 /**
+ * Used by the app entry before the first render.
  * Parks a `?n=` token from the address bar and removes it from the URL so a
  * reload or a copied link does not carry it. Returns whether a token was found.
  */
@@ -71,6 +74,7 @@ export function captureNotificationTokenFromLocation(): boolean {
 }
 
 /**
+ * Used by the app entry before the first render.
  * Listens for the service worker's tap message at the app root, before any auth
  * gate, and acknowledges it so the worker does not open a second window.
  */
@@ -90,7 +94,7 @@ export function listenForNotificationOpenMessages(): () => void {
   return () => navigator.serviceWorker.removeEventListener('message', handleMessage);
 }
 
-/** Tells the service worker to close the notifications of the session just opened. */
+/** Used by the project workspace after a token resolved: tells the service worker to close the notifications of the session just opened. */
 export async function dismissSessionNotifications(sessionKey: unknown): Promise<void> {
   if (typeof sessionKey !== 'string' || !SESSION_KEY_PATTERN.test(sessionKey)) {
     return;

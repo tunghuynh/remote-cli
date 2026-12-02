@@ -1,7 +1,7 @@
 import express from 'express';
 
-import { notificationChannelEndpointsDb, notificationPreferencesDb, sessionsDb } from '@/modules/database/index.js';
-import { deriveSessionKey, openNotificationToken } from '@/modules/notifications/services/notification-token.service.js';
+import { notificationChannelEndpointsDb, notificationPreferencesDb } from '@/modules/database/index.js';
+import { resolveNotificationDeepLink } from '@/modules/notifications/services/notification-deep-link.service.js';
 
 const router = express.Router();
 
@@ -40,31 +40,17 @@ function updateChannelPreference(userId: number, channel: string): unknown {
   });
 }
 
-/**
- * Turns the token carried by a tapped push into the session to open. Every failure
- * answers 404 so a caller cannot tell a forged token from an expired one or from a
- * session that no longer exists.
- */
+// Every failure answers 404, so a caller cannot tell a forged token from an old one.
 router.get('/resolve/:token', (req, res) => {
   try {
-    const userId = readUserId(req);
-    const claims = openNotificationToken(req.params.token);
-    if (!claims || claims.userId !== userId) {
+    const deepLink = resolveNotificationDeepLink(readUserId(req), req.params.token);
+    if (!deepLink) {
       return res.status(404).json({ error: 'Notification not found' });
     }
 
-    const session = sessionsDb.getSessionById(claims.sessionId);
-    if (!session || session.isArchived || session.provider !== claims.provider) {
-      return res.status(404).json({ error: 'Notification not found' });
-    }
-
+    // The answer names a session, so it must not be cached.
     res.set('Cache-Control', 'no-store');
-    return res.json({
-      success: true,
-      sessionId: session.session_id,
-      provider: session.provider,
-      sessionKey: deriveSessionKey(session.session_id),
-    });
+    return res.json({ success: true, ...deepLink });
   } catch (error) {
     console.error('Error resolving notification token:', error);
     return res.status(500).json({ error: 'Failed to resolve notification' });

@@ -51,15 +51,12 @@ import { createCompleteMessage, createNormalizedMessage } from '@/shared/utils.j
 import type {
   AnyRecord,
   BackgroundTaskSummary,
+  NotificationEvent,
   ProviderModelsDefinition,
   ProviderRuntimeContext,
   ProviderRuntimeWriter,
   SessionAgentSnapshot,
 } from '@/shared/types.js';
-
-// The notifications module is still JavaScript, and its defaults (`dedupeKey = null`)
-// infer as the only accepted types; this states the shape callers really pass.
-const notificationEvent = createNotificationEvent as (event: AnyRecord) => unknown;
 
 type ClaudeQuery = ReturnType<NonNullable<ProviderRuntimeContext['createQuery']>>;
 
@@ -1045,7 +1042,7 @@ async function queryClaudeSDK(
   // the provider-native id once captured (legacy/direct API callers).
   const sessionKey = () => sessionId || capturedSessionId || null;
 
-  const emitNotification = (event: unknown) => {
+  const emitNotification = (event: NotificationEvent) => {
     notifyUserIfEnabled({
       userId: ws?.userId || null,
       event
@@ -1163,7 +1160,7 @@ async function queryClaudeSDK(
         hooks: [async (input: AnyRecord) => {
           const message = typeof input?.message === 'string' ? input.message : 'Claude requires your attention.';
           // Notifications are app-facing, so they carry the app session id.
-          emitNotification(notificationEvent({
+          emitNotification(createNotificationEvent({
             provider: 'claude',
             sessionId: sessionId || capturedSessionId || null,
             kind: 'action_required',
@@ -1209,7 +1206,7 @@ async function queryClaudeSDK(
 
       const requestId = createRequestId();
       ws.send(createNormalizedMessage({ kind: 'permission_request', requestId, toolName, input, sessionId: capturedSessionId || sessionId || null, provider: 'claude' }));
-      emitNotification(notificationEvent({
+      emitNotification(createNotificationEvent({
         provider: 'claude',
         sessionId: sessionId || capturedSessionId || null,
         kind: 'action_required',
