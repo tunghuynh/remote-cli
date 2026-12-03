@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# Stub docker for tests: records every call in $STUB_LOG, answers read-only queries from fixture files in $STUB_FIX.
+# Never touches a real daemon. Fixtures: rootdir env env_<name> image_env containers mounts top top_after_first ps
+# layer home_ls bad_owner volume_exists label_prev label_backup health_fail_first ping_fail seed_uid no_image stopped_<name>
+# fail_on (regexes; a call whose "docker <args>" line matches exits 1).
+{ printf 'docker '; printf '%q ' "$@"; echo; } >> "$STUB_LOG"
+fix="$STUB_FIX"
+line="docker $*"
+if [ -f "$fix/fail_on" ] && grep -qE -f "$fix/fail_on" <<<"$line"; then echo "stub: injected failure for: $line" >&2; exit 1; fi
+cmd="${1:-}"; shift || true
+last="${*: -1}"
+case "$cmd" in
+  info) cat "$fix/rootdir" 2>/dev/null || echo "$fix" ;;
+  image)
+    [ ! -e "$fix/no_image" ] || exit 1
+    if [[ " $* " == *" -f "* ]]; then cat "$fix/image_env"; fi ;;
+  inspect)
+    if [ "$1" = "--type" ]; then grep -qx -- "$3" "$fix/containers" 2>/dev/null; exit $?; fi
+    shift # -f
+    fmt="$1"; name="$2"
+    case "$fmt" in
+      *Labels*prev*) cat "$fix/label_prev" 2>/dev/null ;;
+      *Labels*backup*) cat "$fix/label_backup" 2>/dev/null ;;
+      *Config.Env*) cat "$fix/env_$name" 2>/dev/null || cat "$fix/env" ;;
+      *Config.Image*) echo "remotecli:1.0.0" ;;
+      *State.Running*) [ -e "$fix/stopped_$name" ] && echo false || echo true ;;
+      *State.Status*) [ -e "$fix/stopped_$name" ] && echo exited || echo running ;;
+      *NetworkMode*) echo host ;;
+      *RestartPolicy*) echo unless-stopped ;;
+      *.Mounts*) cat "$fix/mounts" 2>/dev/null ;;
+      *.Image*) echo sha256:oldimage ;;
+    esac ;;
+  top)
+    n="$(cat "$fix/top_n" 2>/dev/null || echo 0)"; echo $((n + 1)) > "$fix/top_n"
+    if [ "$n" -ge 1 ] && [ -f "$fix/top_after_first" ]; then cat "$fix/top_after_first"; else cat "$fix/top" 2>/dev/null; fi ;;
+  volume) if [ "$1" = inspect ]; then [ -e "$fix/volume_exists" ]; exit $?; fi ;;
+  ps) cat "$fix/ps" 2>/dev/null ;;
+  stop) touch "$fix/stopped_$last" ;;
+  start) rm -f "$fix/stopped_$last" ;;
+  cp) [[ "$last" == *:* ]] || echo "stub backup" > "$last" ;;
+  exec)
+    if [[ " $* " == *" test -e "* ]]; then grep -qxF -- "$(basename "$last")" "$fix/layer" 2>/dev/null; exit $?; fi
+    if [[ " $* " == *"fetch("* ]]; then
+      n="$(cat "$fix/health_fail_first" 2>/dev/null || echo 0)"
+      if [ "$n" -gt 0 ]; then echo $((n - 1)) > "$fix/health_fail_first"; exit 1; fi
+    fi
+    if [[ " $* " == *" node -p "* ]]; then echo 1.0.0; fi
+    if [[ " $* " == *" claude --version"* ]]; then cat "$fix/claude_version" 2>/dev/null; fi ;;
+  run)
+    if [[ " $* " == *" hostexec "* ]]; then [ ! -e "$fix/ping_fail" ] || { echo "hostexec: host broker unreachable" >&2; exit 70; }; fi
+    if [[ " $* " == *" stat "* ]]; then cat "$fix/seed_uid" 2>/dev/null || echo 1000; fi
+    if [[ " $* " == *"ls -A"* ]]; then cat "$fix/home_ls" 2>/dev/null; fi
+    if [[ " $* " == *" find "* || "$*" == *"find \"\$@\""* ]]; then cat "$fix/bad_owner" 2>/dev/null; fi ;;
+esac
+exit 0
