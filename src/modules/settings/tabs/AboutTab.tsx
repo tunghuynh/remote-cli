@@ -30,6 +30,7 @@ export default function AboutTab() {
     latestVersion,
     currentVersion,
     releaseInfo,
+    selfUpdateDisabled,
     isChecking,
     checkError,
     checkForUpdates,
@@ -150,6 +151,9 @@ export default function AboutTab() {
                 <ArrowUpCircle className="h-4 w-4" />
                 <span>Có phiên bản mới: <strong>v{latestVersion}</strong></span>
               </div>
+              {selfUpdateDisabled ? (
+                <span className="text-xs text-muted-foreground">Do quản trị viên host cập nhật.</span>
+              ) : (
               <button
                 type="button"
                 disabled={isUpdating}
@@ -165,6 +169,7 @@ export default function AboutTab() {
                   <span>Cập nhật lên v{latestVersion}</span>
                 )}
               </button>
+              )}
             </div>
           </div>
         ) : !isChecking && !checkError ? (

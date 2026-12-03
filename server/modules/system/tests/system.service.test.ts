@@ -235,3 +235,33 @@ test('checkSystemVersion falls back gracefully on fetch errors without crashing'
     updateAvailable: false,
   });
 });
+
+test('a managed installation refuses the in-app update without running anything', async () => {
+  let commandsRun = 0;
+  const service = createSystemUpdateService(createDependencies({
+    installMode: 'npm',
+    selfUpdateDisabled: true,
+    runShellCommand: async () => {
+      commandsRun += 1;
+      return { exitCode: 0, output: '', errorOutput: '' };
+    },
+  }));
+
+  const result = await service.updateSystem();
+
+  assert.equal(commandsRun, 0);
+  assert.equal(result.success, false);
+  assert.equal((result as { code?: string }).code, 'self-update-disabled');
+});
+
+test('the version check still works when the in-app update is disabled', async () => {
+  const service = createSystemUpdateService(createDependencies({
+    selfUpdateDisabled: true,
+    currentVersion: '1.0.0',
+    fetchLatestVersion: async () => '1.1.0',
+  }));
+
+  const info = await service.checkSystemVersion(true);
+
+  assert.deepEqual(info, { currentVersion: '1.0.0', latestVersion: '1.1.0', updateAvailable: true });
+});
