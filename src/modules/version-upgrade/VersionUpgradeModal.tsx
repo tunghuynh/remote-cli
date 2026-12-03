@@ -14,6 +14,7 @@ type VersionUpgradeModalProps = {
     currentVersion: string;
     latestVersion: string | null;
     installMode: InstallMode;
+    selfUpdateDisabled?: boolean;
 };
 
 const RELOAD_COUNTDOWN_START = 120;
@@ -25,7 +26,8 @@ export function VersionUpgradeModal({
     releaseInfo,
     currentVersion,
     latestVersion,
-    installMode
+    installMode,
+    selfUpdateDisabled = false
 }: VersionUpgradeModalProps) {
     const { t } = useTranslation('common');
     const upgradeCommand = installMode === 'npm'
@@ -229,7 +231,7 @@ export function VersionUpgradeModal({
                 )}
 
                 {/* Upgrade Instructions */}
-                {!isUpdating && !updateOutput && (
+                {!isUpdating && !updateOutput && !selfUpdateDisabled && (
                     <div className="space-y-3">
                         <h3 className="text-sm font-medium text-gray-900 dark:text-white">{t('versionUpdate.manualUpgrade')}</h3>
                         <div className="rounded-lg border bg-gray-100 p-3 dark:bg-gray-800">
@@ -251,7 +253,12 @@ export function VersionUpgradeModal({
                     >
                         {updateOutput ? t('versionUpdate.buttons.close') : t('versionUpdate.buttons.later')}
                     </button>
-                    {!updateOutput && (
+                    {!updateOutput && selfUpdateDisabled && (
+                        <p className="flex-1 self-center text-xs text-gray-500 dark:text-gray-400" data-testid="version-managed-note">
+                            {t('versionUpdate.managedByHost')}
+                        </p>
+                    )}
+                    {!updateOutput && !selfUpdateDisabled && (
                         <>
                             <button
                                 onClick={() => copyTextToClipboard(upgradeCommand)}

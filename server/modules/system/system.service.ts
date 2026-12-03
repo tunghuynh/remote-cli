@@ -15,6 +15,8 @@ export type SystemUpdateDependencies = {
   homeDirectory: string;
   installMode: 'git' | 'npm';
   isPlatform: boolean;
+  /** True when the host operator owns updates (for example a container image rebuilt by the deploy script). */
+  selfUpdateDisabled?: boolean;
   packageName?: string;
   currentVersion?: string;
   environment: NodeJS.ProcessEnv;
@@ -138,6 +140,14 @@ export function createSystemUpdateService(dependencies: SystemUpdateDependencies
 
     /** Selects and executes the correct update workflow for this installation. */
     async updateSystem() {
+      if (dependencies.selfUpdateDisabled) {
+        return {
+          success: false as const,
+          code: 'self-update-disabled' as const,
+          error: 'Updates are managed by the host operator for this installation.',
+        };
+      }
+
       const packageName = dependencies.packageName || '@tunghuynh/remotecli';
       const updateCommand = dependencies.isPlatform
         ? 'npm run update:platform'

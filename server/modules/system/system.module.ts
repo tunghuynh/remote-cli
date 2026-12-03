@@ -10,6 +10,7 @@ type SystemModuleOptions = {
   appRoot: string;
   installMode: 'git' | 'npm';
   isPlatform: boolean;
+  selfUpdateDisabled?: boolean;
   packageName?: string;
   currentVersion?: string;
 };

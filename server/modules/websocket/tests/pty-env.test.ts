@@ -32,3 +32,19 @@ test('the filter is case-insensitive and does not mutate the source', () => {
   assert.equal(source.cloudcli_remote_master_key, 'lowercase');
   assert.equal(source.CloudCli_Setup_Token, 'mixed');
 });
+
+test('the REMOTECLI_* spellings of the app secrets are dropped too, in any case', () => {
+  const env = buildPtyEnv({
+    PATH: '/usr/bin',
+    REMOTECLI_MASTER_KEY: 'master-key',
+    remotecli_setup_token: 'setup-token',
+    REMOTECLI_MASTER_KEY_FILE: '/run/secrets/master',
+    REMOTECLI_GITHUB_TOKEN: 'passed-to-git-on-purpose',
+  });
+
+  assert.equal('REMOTECLI_MASTER_KEY' in env, false);
+  assert.equal('remotecli_setup_token' in env, false);
+  // Only the secret values are filtered: a file path and the per-spawn git token are not app secrets here.
+  assert.equal(env.REMOTECLI_MASTER_KEY_FILE, '/run/secrets/master');
+  assert.equal(env.REMOTECLI_GITHUB_TOKEN, 'passed-to-git-on-purpose');
+});

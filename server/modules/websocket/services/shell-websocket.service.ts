@@ -13,7 +13,12 @@ import { parseIncomingJsonObject, stripAnsiSequences } from '@/shared/utils.js';
  * Secrets the server needs for itself but no shell or CLI does. A PTY is
  * user-controlled, so anything exported there is readable with `env`.
  */
-const PTY_SECRET_ENV_KEYS = new Set(['cloudcli_remote_master_key', 'cloudcli_setup_token']);
+const PTY_SECRET_ENV_KEYS = new Set([
+  'cloudcli_remote_master_key',
+  'cloudcli_setup_token',
+  'remotecli_master_key',
+  'remotecli_setup_token',
+]);
 
 /** Copy of the process environment with the app's own secrets removed. */
 export function buildPtyEnv(source: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
