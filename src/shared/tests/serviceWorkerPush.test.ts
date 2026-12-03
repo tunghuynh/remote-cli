@@ -257,6 +257,23 @@ describe('service worker edge cases', () => {
     expect(sw.clients.openWindow).toHaveBeenCalledWith(`${SCOPE}?n=tok_deadline`);
   });
 
+  it('hands the token over even when focus() never settles', async () => {
+    const sw = loadServiceWorker();
+    const page = {
+      url: SCOPE,
+      visibilityState: 'visible',
+      focus: vi.fn(() => new Promise(() => {})),
+      postMessage: vi.fn((_message: unknown, ports: MessagePort[]) => { ports[0].postMessage('ok'); }),
+    };
+    sw.clients.matchAll.mockResolvedValue([page]);
+
+    await sw.fire('notificationclick', clickEvent({ token: 'tok_focus' }));
+
+    expect(page.focus).toHaveBeenCalled();
+    expect(page.postMessage).toHaveBeenCalledWith({ type: 'notification:open', token: 'tok_focus' }, expect.any(Array));
+    expect(sw.clients.openWindow).not.toHaveBeenCalled();
+  });
+
   it('does not fail the click when the browser refuses to open a window', async () => {
     const sw = loadServiceWorker();
     sw.clients.openWindow.mockRejectedValue(new Error('click window closed'));

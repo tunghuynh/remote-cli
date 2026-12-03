@@ -248,8 +248,10 @@ const handleNotificationClick = async notification => {
   for (const client of candidates) {
     const remaining = deadline - Date.now();
     if (remaining <= 0) break;
+    // Started, not awaited: where a window cannot take focus the promise can stay pending forever,
+    // and waiting for it would stop the token from ever reaching the page.
     try {
-      await client.focus();
+      Promise.resolve(client.focus()).catch(() => {});
     } catch {
       // Not allowed for this client; the message may still arrive.
     }
