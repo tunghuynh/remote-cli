@@ -5,9 +5,10 @@ import React from 'react';
 import WorkspaceTabsDropdown from '@/modules/project-workspace/WorkspaceTabsDropdown';
 import WorkspaceHeader from '@/modules/project-workspace/WorkspaceHeader';
 import type { AppTab, Project } from '@/shared/types';
+import type * as ReactI18next from 'react-i18next';
 
 vi.mock('react-i18next', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('react-i18next')>();
+  const actual = await importOriginal<typeof ReactI18next>();
   return {
     ...actual,
     useTranslation: () => ({

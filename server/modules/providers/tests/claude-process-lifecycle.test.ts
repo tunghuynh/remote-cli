@@ -73,6 +73,23 @@ test('cleanup refuses a tree containing another registered session', { skip: pro
 });
 
 
+test('cleanup still ends an owned tree when a live session sits above the server', { skip: process.platform !== 'linux' }, async () => {
+  // The test process stands in for the server and its parent for a Claude session that started it from a tool: that
+  // session's tree holds the server's own child, which it does not own.
+  const lifecycle = createClaudeProcessLifecycle({ listRoots: async () => [{ pid: process.ppid }], graceMs: 20 });
+  const child = lifecycle.spawn({ command: process.execPath, args: ['-e', fixture], env: {}, signal: new AbortController().signal });
+  const [chunk] = await once(child.stdout, 'data');
+  const descendant = Number(String(chunk).trim());
+  assert.ok(child.pid && descendant);
+  try {
+    await lifecycle.stop(() => { child.stdin.end(); });
+    assert.equal(await alive(child.pid), false);
+    assert.equal(await alive(descendant), false);
+  } finally {
+    for (const pid of [child.pid, descendant]) if (await alive(pid)) process.kill(pid, 'SIGKILL');
+  }
+});
+
 test('a failed kill retains ownership and a retry ends the original tree', { skip: process.platform !== 'linux' }, async () => {
   let deny = true;
   const lifecycle = createClaudeProcessLifecycle({ listRoots: async () => [], graceMs: 20,

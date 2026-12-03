@@ -6,6 +6,7 @@ import { groupKeyOf, parsePosixPs, parseWindowsProcessJson, toSample, type Proce
   killInvocations,
   MAX_KILL_PIDS,
   protectedSet,
+  rootHoldsPid,
   selectGroupPids,
   START_TIME_EPSILON_MS,
   verifyClaudeRoot,
@@ -67,6 +68,41 @@ test('the protected set: the server, its ancestors, other claude trees, but not 
 
   const cyclic = sampleOf([proc(1, 2, 'a'), proc(2, 1, 'b')]);
   assert.doesNotThrow(() => protectedSet(cyclic, 1, [], 2));
+});
+
+test('the protected set when the server itself runs under a live Claude session', () => {
+  // 50 = a live Claude session (a registered root) that started the server from a tool: 50 > 51 bash > 10 server.
+  // 100 = the Claude of an app chat (child of the server, the tree being killed) with node 101;
+  // 110 = ANOTHER live Claude session started by a tool inside that chat (also a registered root), with node 111;
+  // 300 = the Claude of another app chat, a sibling under the server.
+  const sample = sampleOf([
+    proc(1, 0, 'init'), proc(50, 1, 'claude'), proc(51, 50, 'bash'), proc(10, 51, 'node'),
+    proc(100, 10, 'claude'), proc(101, 100, 'node'), proc(102, 101, 'bash'),
+    proc(110, 102, 'claude'), proc(111, 110, 'node'),
+    proc(300, 10, 'claude'), proc(301, 300, 'node'),
+  ]);
+  const guard = protectedSet(sample, 10, [50, 100, 110, 300], 100);
+
+  for (const pid of [100, 101, 102]) {
+    assert.ok(!guard.has(pid), `${pid} is the server's own chat process: a Claude session above the server does not make it protected`);
+  }
+  for (const pid of [10, 51, 50, 1]) assert.ok(guard.has(pid), `${pid} is the server or above it`);
+  for (const pid of [110, 111]) assert.ok(guard.has(pid), `${pid} is another live Claude session nested inside the tree being killed`);
+  for (const pid of [300, 301]) assert.ok(guard.has(pid), `${pid} belongs to another chat`);
+});
+
+test('a root holds a pid as its own unless it only sits above the server', () => {
+  const sample = sampleOf([
+    proc(1, 0, 'init'), proc(50, 1, 'claude'), proc(51, 50, 'bash'), proc(10, 51, 'node'),
+    proc(100, 10, 'claude'), proc(101, 100, 'node'), proc(110, 101, 'claude'), proc(111, 110, 'node'),
+    proc(300, 10, 'claude'), proc(301, 300, 'node'),
+  ]);
+  assert.equal(rootHoldsPid(sample, 10, 50, 100), false, 'a session above the server does not own the server\'s chats');
+  assert.equal(rootHoldsPid(sample, 10, 50, 101), false);
+  assert.equal(rootHoldsPid(sample, 10, 300, 301), true, 'another chat owns its own tree');
+  assert.equal(rootHoldsPid(sample, 10, 110, 111), true, 'a session nested inside a chat owns its own tree');
+  assert.equal(rootHoldsPid(sample, 10, 300, 101), false, 'a pid outside the root\'s tree is not held');
+  assert.equal(rootHoldsPid(sample, 10, 999, 101), false, 'a root that is not in the table holds nothing');
 });
 
 test('only a claude image started when the registry says is a root; a missing start time is refused', () => {

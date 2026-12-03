@@ -4,7 +4,7 @@ import type { ChildProcessWithoutNullStreams } from 'node:child_process';
 
 import type { SpawnOptions } from '@anthropic-ai/claude-agent-sdk';
 
-import { createProcessReader, killInvocations, protectedSet, runKillCommand, toSample, treePids } from '@/modules/process-control/index.js';
+import { createProcessReader, killInvocations, protectedSet, rootHoldsPid, runKillCommand, toSample, treePids } from '@/modules/process-control/index.js';
 import type { ProcessReader, KillRun } from '@/modules/process-control/index.js';
 import { listLiveClaudeCliProcesses } from '@/modules/providers/services/claude-cli-liveness.service.js';
 
@@ -126,7 +126,7 @@ export function createClaudeProcessLifecycle({ read = createProcessReader(), run
       current = await sample();
       if (await identity(pid, current.byPid.get(pid)?.startedAt) !== owned.get(pid)) continue;
       const otherRoots = (await bounded(listRoots())).filter((entry) => entry.pid !== rootPid).map((entry) => entry.pid);
-      if (otherRoots.some((other) => treePids(current, other).includes(pid))) throw new Error('A previous process now belongs to another session');
+      if (otherRoots.some((other) => rootHoldsPid(current, serverPid, other, pid))) throw new Error('A previous process now belongs to another session');
       for (const invocation of killInvocations(platform, [pid], { tree: false })) {
         try { await run(invocation.command, invocation.args, AbortSignal.timeout(Math.min(KILL_MS, remaining()))); } catch { /* Verify below. */ }
       }
