@@ -102,6 +102,7 @@
           "src/shared/userSettings.ts",
           "src/shared/chatDrafts.ts",
           "src/shared/providerModelsChanged.ts",
+          "src/shared/notificationDeepLink.ts",
           "src/shared/syntaxHighlighter.ts"
         ],
         "mode": "file"
