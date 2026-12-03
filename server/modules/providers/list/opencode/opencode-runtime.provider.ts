@@ -77,12 +77,6 @@ import type {
   ProviderRuntimeWriter,
 } from '@/shared/types.js';
 
-// The notifications module is still JavaScript, and its defaults (`dedupeKey = null`,
-// `sessionId = null`) infer as the only accepted types; these state the shapes
-// callers really pass.
-const notificationEvent = createNotificationEvent as (event: AnyRecord) => unknown;
-const reportRunStopped = notifyRunStopped as (input: AnyRecord) => void;
-const reportRunFailed = notifyRunFailed as (input: AnyRecord) => void;
 
 const PROVIDER = 'opencode';
 
@@ -847,7 +841,7 @@ async function runOpenCodeTurn(
       provider: PROVIDER,
     }));
   };
-  const notify = (event: AnyRecord) => notifyUserIfEnabled({ userId, event: notificationEvent(event) });
+  const notify = (event: Parameters<typeof createNotificationEvent>[0]) => notifyUserIfEnabled({ userId, event: createNotificationEvent(event) });
 
   const turnPromptIds = new Set<string>();
   const userMessageIds = new Set<string>();
@@ -1335,7 +1329,7 @@ async function runOpenCodeTurn(
   send(createCompleteMessage({ provider: PROVIDER, sessionId: finalSessionId, exitCode: completedNormally ? 0 : 1 }));
 
   if (completedNormally) {
-    reportRunStopped({
+    notifyRunStopped({
       userId,
       provider: PROVIDER,
       sessionId: finalSessionId,
@@ -1345,7 +1339,7 @@ async function runOpenCodeTurn(
     return;
   }
 
-  reportRunFailed({
+  notifyRunFailed({
     userId,
     provider: PROVIDER,
     sessionId: finalSessionId,

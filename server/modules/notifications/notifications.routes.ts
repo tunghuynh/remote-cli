@@ -1,6 +1,7 @@
 import express from 'express';
 
 import { notificationChannelEndpointsDb, notificationPreferencesDb } from '@/modules/database/index.js';
+import { resolveNotificationDeepLink } from '@/modules/notifications/services/notification-deep-link.service.js';
 
 const router = express.Router();
 
@@ -38,6 +39,23 @@ function updateChannelPreference(userId: number, channel: string): unknown {
     channels: { ...currentPrefs.channels, [channel]: hasEnabledEndpoint },
   });
 }
+
+// Every failure answers 404, so a caller cannot tell a forged token from an old one.
+router.get('/resolve/:token', (req, res) => {
+  try {
+    const deepLink = resolveNotificationDeepLink(readUserId(req), req.params.token);
+    if (!deepLink) {
+      return res.status(404).json({ error: 'Notification not found' });
+    }
+
+    // The answer names a session, so it must not be cached.
+    res.set('Cache-Control', 'no-store');
+    return res.json({ success: true, ...deepLink });
+  } catch (error) {
+    console.error('Error resolving notification token:', error);
+    return res.status(500).json({ error: 'Failed to resolve notification' });
+  }
+});
 
 router.get('/endpoints', (req, res) => {
   try {

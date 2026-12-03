@@ -9,8 +9,8 @@
     <a href="https://www.npmjs.com/package/@tunghuynh/remotecli"><img src="https://img.shields.io/npm/v/@tunghuynh/remotecli.svg?style=flat-square&color=2563eb" alt="npm version"></a>
     <a href="https://www.npmjs.com/package/@tunghuynh/remotecli"><img src="https://img.shields.io/npm/dm/@tunghuynh/remotecli.svg?style=flat-square&color=blue" alt="npm downloads"></a>
     <a href="https://github.com/tunghuynh/remote-cli"><img src="https://img.shields.io/github/stars/tunghuynh/remote-cli?style=flat-square&color=yellow" alt="GitHub Stars"></a>
-    <a href="https://nodejs.org"><img src="https://img.shields.io/badge/node-%3E%3D22.5.0-brightgreen.svg?style=flat-square" alt="Node.js Version"></a>
-    <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-blue.svg?style=flat-square" alt="License"></a>
+    <a href="https://nodejs.org"><img src="https://img.shields.io/badge/node-%3a%3D22.5.0-brightgreen.svg?style=flat-square" alt="Node.js Version"></a>
+    <a href="LICaNSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-blue.svg?style=flat-square" alt="License"></a>
     <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg?style=flat-square" alt="Platform">
   </p>
 </div>
@@ -295,6 +295,7 @@ remotecli reset-totp
 | `CLAUDE_CLI_PATH` | Custom path to the Claude Code CLI binary | `claude` |
 | `CONTEXT_WINDOW` | Fallback context window token limit | `160000` |
 | `REMOTECLI_PLUGINS_DISABLED` | `1` turns the plugin feature off: no plugin is installed, updated, started or served, and the UI shows no plugin tabs. Read at startup; installed plugins stay on disk and work again once the variable is removed. Recommended on a server used only as a Remote Controller. | unset (plugins on) |
+| `REMOTECLI_VAPID_SUBJECT` | Contact URL sent to push services with every web push (`mailto:you@example.com` or an `https://` URL). Apple's push service can reject a made-up address, so set a real one if iPhone notifications do not arrive. An invalid value is ignored with a warning. | `mailto:noreply@remotecli.local` |
 | `REMOTECLI_ALLOWED_ORIGINS` | Comma-separated extra origins that may use the sign-in cookie, for example a reverse proxy's public `https://` origin. Write each origin in full. A wildcard stops the server at startup. | unset (own origin only) |
 | `REMOTECLI_MASTER_KEY_FILE` | Key file that encrypts authenticator seeds and Remote data. Back it up with the database. | `~/.remotecli/remote-master.key` |
 | `AGENT_PROFILES_DIR` | Folder of the agent templates, the hidden Claude agents, the parameter values remembered per folder and the memory blocks (Settings → Agent Profiles) | `~/.claude-code-ui/agent-profiles` |
@@ -328,6 +329,15 @@ All agent tools (such as Bash, Write, Edit, Glob, Grep) can be inspected, allowe
 
 ### 🔐 Two-Factor Sign-in & Session Lock
 Protect sign-in with an authenticator app (TOTP) and 10 single-use recovery codes. While two-factor sign-in is on, a session locks after 24 hours without web activity (you can set 1 to 168 hours). The **Lock session** button locks it at once. Only an authenticator code unlocks it. **Settings → Sessions** lists every signed-in browser and signs out one device or all of them.
+
+### 🔔 Push Notifications & App Icon Badge
+Get a browser notification when an agent needs your approval, finishes, or fails, even when the tab is in the background or closed. Turn it on in **Settings → Notifications** (it asks for permission when you tap the button). Tapping a notification opens that exact session.
+
+- **Needs HTTPS.** Browsers only allow push on a secure origin (see the reverse proxy section of the VPS guide).
+- **iPhone / iPad (iOS 16.4+):** push only works for the app added to the Home Screen (Share → Add to Home Screen), opened from its icon. The icon shows a count of unread notifications.
+- **Badge support differs:** Chrome and Edge show a count once the app is installed, Android Chrome shows a dot, Firefox has no badge. Each device keeps its own count; opening a notification clears only that session's.
+- **What a notification shows:** the project name and a fixed notice such as "Cần bạn duyệt", "Đã xong" or "Lỗi". It never contains the conversation, tool names or error text, and the session id is not in the push either: a sealed token that expires after 7 days is used to open the session. The project name is visible on the lock screen.
+- Only a notification shown at the time of the tap can open its session: a notification older than 7 days, or one for an archived session, opens the home page instead.
 
 ### 🧩 Extensible Plugin System
 Add custom tabs with their own frontend components and backend services. Install community plugins or develop custom extensions for task queues, session intelligence, or custom dashboards. Set `REMOTECLI_PLUGINS_DISABLED=1` to turn plugins off on a server (recommended on a Controller-only server).

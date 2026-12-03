@@ -741,6 +741,11 @@ export const api = {
     },
   },
 
+  // Push notification deep links: turns the token of a tapped push into its session
+  notifications: {
+    resolve: (token: string) => get(`/api/notifications/resolve/${encodeURIComponent(token)}`),
+  },
+
   plugins: {
     list: () => get('/api/plugins'),
     install: (url: string) => post('/api/plugins/install', { url }),

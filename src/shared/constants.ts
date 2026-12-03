@@ -294,3 +294,14 @@ export const AGENT_DELEGATION_TOOL_NAMES: readonly string[] = ['Agent', 'Task'];
 export const AGENT_PROFILE_RESERVED_KEYS: readonly string[] = ['project_name', 'project_directory'];
 
 // ---------------------------
+
+//----------------- PUSH NOTIFICATION DEEP LINK ------------
+
+/**
+ * Name of the window event fired when a tapped push notification's token is parked. The app root fires it (from the
+ * address bar or the service worker's message) and the project workspace listens, so the token is resolved as soon as the
+ * workspace is mounted and the user is signed in.
+ */
+export const NOTIFICATION_TOKEN_EVENT = 'remotecli:notification-token';
+
+// ---------------------------
