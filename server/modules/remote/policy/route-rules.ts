@@ -160,6 +160,7 @@ export const REMOTE_ALLOW_RULES: ReadonlyArray<RouteRule & { methods: readonly s
   allow('GET', '/api/providers/capabilities', PROVIDER_CONFIG),
   allow('GET', '/api/providers/*/capabilities', PROVIDER_CONFIG),
   allow('GET', '/api/providers/*/models', PROVIDER_CONFIG),
+  allow('GET', '/api/providers/*/usage', 'rate-limit windows of a project account (percent used and reset time; no secrets)'),
   allow('GET', '/api/providers/*/identity', 'which account or proxy a project uses (organization, email or proxy host; no secrets)'),
   allow('POST', '/api/providers/*/models', 'custom model entries (names and effort levels, no secrets)'),
   allow('PUT', '/api/providers/*/models/custom-only', 'custom model entries'),

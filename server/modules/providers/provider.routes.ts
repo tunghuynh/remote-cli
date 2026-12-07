@@ -9,6 +9,7 @@ import { providerCapabilitiesService } from '@/modules/providers/services/provid
 import { providerCliService } from '@/modules/providers/services/provider-cli.service.js';
 import { providerMcpService } from '@/modules/providers/services/mcp.service.js';
 import { providerIdentityService } from '@/modules/providers/services/provider-identity.service.js';
+import { providerUsageService } from '@/modules/providers/services/provider-usage.service.js';
 import { providerModelsService } from '@/modules/providers/services/provider-models.service.js';
 import { providerTokenUsageService } from '@/modules/providers/services/provider-token-usage.service.js';
 import { providerSkillsService } from '@/modules/providers/services/skills.service.js';
@@ -667,6 +668,16 @@ router.get(
     const provider = parseProvider(req.params.provider);
     const projectPath = typeof req.query.path === 'string' && path.isAbsolute(req.query.path) ? req.query.path : undefined;
     res.json(createApiSuccessResponse(await providerIdentityService.getIdentity(provider, projectPath)));
+  }),
+);
+
+/** The rate-limit windows the provider last reported for one project folder, or null before any session there reported one. */
+router.get(
+  '/:provider/usage',
+  asyncHandler(async (req: Request, res: Response) => {
+    const provider = parseProvider(req.params.provider);
+    const projectPath = typeof req.query.path === 'string' && path.isAbsolute(req.query.path) ? req.query.path : undefined;
+    res.json(createApiSuccessResponse(providerUsageService.get(provider, projectPath) ?? null));
   }),
 );
 

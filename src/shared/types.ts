@@ -759,6 +759,8 @@ export type CostCommandData = {
   };
   provider?: string;
   model?: string;
+  /** Rate-limit windows last reported for this project's account; absent until a session there reports one. */
+  usage?: ProviderUsageSnapshot;
 };
 
 /** Result payload of the chat `/status` slash command, carrying server version, uptime, provider/model and process telemetry for the command modal's status view. */
@@ -770,8 +772,6 @@ export type StatusCommandData = {
   provider?: string;
   /** Which account or proxy the active provider uses for this project; absent when it cannot be resolved. */
   identity?: ProviderIdentity;
-  /** Rate-limit windows last reported for this project's account; absent until a session there reports one. */
-  usage?: ProviderUsageSnapshot;
   nodeVersion?: string;
   platform?: string;
   pid?: number;
