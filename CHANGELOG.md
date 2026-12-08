@@ -3,6 +3,25 @@
 All notable changes to RemoteCLI will be documented in this file.
 
 
+## [1.3.4](https://github.com/tunghuynh/remote-cli/compare/v1.3.3...v1.3.4) (2026-12-08)
+
+### New Features
+
+* **sidebar:** tag, colour and note conversations, with tag filter ([ca86e37](https://github.com/tunghuynh/remote-cli/commit/ca86e379e6223f25f51e377de29a8970efb32763))
+* **usage:** show rate-limit bars in the token dialog and on the chat input ([737ed6a](https://github.com/tunghuynh/remote-cli/commit/737ed6ae3b07f7c52ebde649db061540fc76138e))
+* **workspace:** show the plan in the account badge and keep the project name visible ([aa9399f](https://github.com/tunghuynh/remote-cli/commit/aa9399fc1995aff86aa9bced3e8047127f5f82fe))
+
+### Bug Fixes
+
+* **chat:** start the pinned prompt as a bubble on mobile and hide quick settings on narrow screens ([ffea2ec](https://github.com/tunghuynh/remote-cli/commit/ffea2ec8ba962d6485901498fb43b204f30bc35d))
+* **monitor:** keep the graph from spilling over the activity log in the side-by-side layout ([77b6d70](https://github.com/tunghuynh/remote-cli/commit/77b6d706b24dfc09827625b720e76560f595ee4e))
+* **sidebar:** give the tags, colour and note dialog padding and a visible title ([f976d15](https://github.com/tunghuynh/remote-cli/commit/f976d152177f63678f287e35a40f2957f98ece97))
+* **workspace:** read the plan from the detail when the server does not send it ([ff92022](https://github.com/tunghuynh/remote-cli/commit/ff920228cb140130b7f5cbaf4d99533c81291e35))
+
+### Tests
+
+* update route and recent-session pins for the usage and meta routes ([61e7ac9](https://github.com/tunghuynh/remote-cli/commit/61e7ac9aca28b4a4ddf309cfc15f11ad5b91e7a7))
+
 ## [1.3.3](https://github.com/tunghuynh/remote-cli/compare/v1.3.3-beta...v1.3.3) (2026-12-03)
 
 ### New Features
