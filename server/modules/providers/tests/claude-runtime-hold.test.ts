@@ -4,7 +4,7 @@ import type { ChildProcess } from 'node:child_process';
 import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import test from 'node:test';
+import test, { after, before } from 'node:test';
 
 import { ClaudeSessionsProvider } from '@/modules/providers/list/claude/claude-sessions.provider.js';
 import { CLAUDE_PREDEFINED_MODELS } from '@/modules/providers/list/claude/claude-models.provider.js';
@@ -22,6 +22,27 @@ import type { NormalizedMessage, ProviderRuntimeContext } from '@/shared/types.j
  * seam is `context.createQuery` — and watch the held prompt stream: the CLI
  * exits when it ends, so "released" is the whole outcome.
  */
+
+/**
+ * The runtime asks the Claude CLI's session registry (~/.claude/sessions) which Claude sessions are alive before it ends
+ * a process it owns. These tests must not depend on the sessions of whoever runs them, so the registry is an empty
+ * folder for the whole file.
+ */
+let previousHome: { HOME?: string; USERPROFILE?: string } = {};
+let isolatedHome = '';
+before(async () => {
+  isolatedHome = await mkdtemp(path.join(os.tmpdir(), 'claude-hold-home-'));
+  previousHome = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
+  process.env.HOME = isolatedHome;
+  process.env.USERPROFILE = isolatedHome;
+});
+after(async () => {
+  for (const key of ['HOME', 'USERPROFILE'] as const) {
+    if (previousHome[key] === undefined) delete process.env[key];
+    else process.env[key] = previousHome[key];
+  }
+  await rm(isolatedHome, { recursive: true, force: true });
+});
 
 const SESSION_ID = 'app-hold-session';
 const NATIVE_ID = 'native-hold-session';

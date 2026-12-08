@@ -14,7 +14,7 @@ import { PaperclipIcon, XIcon, Loader2, ArrowUpIcon, PencilIcon } from 'lucide-r
 
 import { useVoiceInput } from '@/modules/chat/hooks/useVoiceInput';
 import { useVoiceAvailable } from '@/modules/chat/hooks/useVoiceAvailable';
-import type { BackgroundSendChoice, BackgroundSendPrompt, QueuedDraft, ScheduledMessage, SlashCommand,SessionActivity,PendingPermissionRequest,PermissionMode,ProviderModelOption } from '@/shared/types';
+import type { BackgroundSendChoice, BackgroundSendPrompt, QueuedDraft, ScheduledMessage, SlashCommand,LLMProvider,SessionActivity,PendingPermissionRequest,PermissionMode,ProviderModelOption } from '@/shared/types';
 import {
   PromptInput,
   PromptInputHeader,
@@ -31,7 +31,9 @@ import ComposerAttachment from '@/modules/chat/composer/ComposerAttachment';
 import VoiceInputButton from '@/modules/chat/composer/VoiceInputButton';
 import PermissionRequestsBanner from '@/modules/chat/composer/PermissionRequestsBanner';
 import ExpiredPermissionNotice from '@/modules/chat/composer/ExpiredPermissionNotice';
+import ComposerLimitBar from '@/modules/chat/composer/ComposerLimitBar';
 import TokenUsageSummary from '@/modules/chat/composer/TokenUsageSummary';
+import { useProviderUsage } from '@/modules/chat/composer/useProviderUsage';
 import QueuedMessageCard from '@/modules/chat/composer/QueuedMessageCard';
 import BackgroundSendDialog from '@/modules/chat/composer/BackgroundSendDialog';
 import { ScheduleMessagePopover } from '@/modules/chat/composer/ScheduleMessagePopover';
@@ -69,6 +71,9 @@ type ChatComposerProps = {
   modelsLoading: boolean;
   tokenBudget: Record<string, unknown> | null;
   onShowTokenUsage: () => void;
+  /** Provider and project folder whose rate-limit usage the bar on the input's top edge shows; no bar without both. */
+  limitProvider?: LLMProvider;
+  limitProjectPath?: string;
   /** Main-agent choice of a brand-new Claude chat; null/absent once the chat has a session (it is fixed then). */
   agentScope?: NewChatScopeState | null;
   /** Main agent an open session was started with; shown as a disabled picker because it is fixed with the session. */
@@ -148,6 +153,8 @@ export default function ChatComposer({
   modelsLoading,
   tokenBudget,
   onShowTokenUsage,
+  limitProvider,
+  limitProjectPath,
   agentScope = null,
   sessionAgentName = null,
   hasInput,
@@ -281,6 +288,8 @@ export default function ChatComposer({
         : t('input.stop')
       : t('input.send');
 
+  const providerUsage = useProviderUsage(limitProvider, limitProjectPath, tokenBudget?.used);
+
   return (
     <div className="chat-composer-shell relative flex-shrink-0 px-2 pb-5 pt-0 sm:px-4 sm:pb-5 md:px-4 md:pb-6">
       {!hasPendingPermissions && (
@@ -394,6 +403,8 @@ export default function ChatComposer({
           ].filter(Boolean).join(' ')}
           {...getRootProps()}
         >
+          <ComposerLimitBar usage={providerUsage} onOpen={onShowTokenUsage} />
+
           {isDragActive && (
             <div className="absolute inset-0 z-50 flex items-center justify-center rounded-2xl border-2 border-dashed border-primary/50 bg-primary/15">
               <div className="rounded-xl border border-border/30 bg-card p-4 shadow-lg">

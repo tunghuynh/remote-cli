@@ -1,6 +1,6 @@
 import { memo, useState } from 'react';
 import type { KeyboardEvent } from 'react';
-import { Check, CheckSquare, Edit2, GitBranch, Loader2, MoreHorizontal, Square, Trash2, X } from 'lucide-react';
+import { Check, CheckSquare, Edit2, GitBranch, Loader2, MoreHorizontal, Square, Tags, Trash2, X } from 'lucide-react';
 import type { TFunction } from 'i18next';
 
 import { Badge, Dialog, DialogContent, DialogTitle, LLMProviderLogo, Tooltip, buttonVariants } from '@/shared/ui';
@@ -11,6 +11,9 @@ import { PROVIDER_LABELS, createSessionViewModel, formatCompactAge } from '@/mod
 import { useCompactSidebar } from '@/modules/sidebar/hooks/useCompactSidebar';
 import { useProviderSessionIdCopy } from '@/modules/sidebar/hooks/useProviderSessionIdCopy';
 import SessionOptions from '@/modules/sidebar/SessionOptions';
+import SessionMetaBadges from '@/shared/ui/SessionMetaBadges';
+import SessionMetaDialog from '@/modules/sidebar/SessionMetaDialog';
+import { SESSION_COLOR_STRIPE, readSessionMeta } from '@/shared/session-meta';
 
 type SidebarSessionItemProps = {
   project: Project;
@@ -71,6 +74,8 @@ function SidebarSessionItem({
   const isSelected = selectedSession?.id === session.id;
   const compactSessionAge = formatCompactAge(sessionView.sessionTime, currentTime);
   const [isMobileOptionsOpen, setIsMobileOptionsOpen] = useState(false);
+  const [isMobileMetaOpen, setIsMobileMetaOpen] = useState(false);
+  const sessionMeta = readSessionMeta(session);
   const showAttentionIndicator = needsAttention && !isSelected;
   // Background work takes the recent-activity dot's place: the session is
   // still doing something, which says more than that it was touched lately.
@@ -189,6 +194,7 @@ function SidebarSessionItem({
               ? 'border-green-500/30 bg-green-50/5 dark:bg-green-900/5'
               : 'border-border/30',
             isChecked && 'border-primary/40 bg-primary/10',
+            sessionMeta.color && SESSION_COLOR_STRIPE[sessionMeta.color],
           )}
           onClick={isSelecting ? (isSelectable ? toggleSelected : undefined) : selectMobileSession}
           onKeyDown={isSelecting ? handleSelectionKeyDown : undefined}
@@ -212,6 +218,7 @@ function SidebarSessionItem({
                 {sessionView.sessionName}
               </span>
               <div className="flex shrink-0 items-center gap-1">
+                <SessionMetaBadges meta={sessionMeta} />
                 {sessionView.messageCount > 0 && (
                   <span className="rounded bg-muted px-1 text-[10px] text-muted-foreground">
                     {sessionView.messageCount}
@@ -322,6 +329,18 @@ function SidebarSessionItem({
 
                 <button
                   type="button"
+                  onClick={() => {
+                    setMobileOptionsOpen(false);
+                    setIsMobileMetaOpen(true);
+                  }}
+                  className="flex min-h-12 w-full items-center gap-3 rounded-xl border border-border bg-muted/35 px-4 py-3 text-left text-foreground transition-colors active:bg-muted"
+                >
+                  <Tags className="h-5 w-5 flex-shrink-0" />
+                  <span className="text-sm font-medium">Tags, colour &amp; note</span>
+                </button>
+
+                <button
+                  type="button"
                   onClick={handleCopyAction}
                   disabled={isCopyPending}
                   className={cn(
@@ -392,6 +411,14 @@ function SidebarSessionItem({
             )}
           </DialogContent>
         </Dialog>
+        {isMobileMetaOpen && (
+          <SessionMetaDialog
+            sessionId={session.id}
+            sessionName={sessionView.sessionName}
+            meta={sessionMeta}
+            onClose={() => setIsMobileMetaOpen(false)}
+          />
+        )}
       </div>
       )}
 
@@ -413,6 +440,7 @@ function SidebarSessionItem({
                 ? 'border-green-500/30 bg-green-50/5 hover:bg-green-50/10 dark:bg-green-900/5 dark:hover:bg-green-900/10'
                 : 'hover:bg-accent/50',
             isChecked && 'border-primary/40 bg-primary/10',
+            sessionMeta.color && SESSION_COLOR_STRIPE[sessionMeta.color],
           )}
           // Left-click keeps in-app navigation; Ctrl/Cmd/middle-click and the
           // native right-click menu use the href to open a new tab/window.
@@ -480,8 +508,9 @@ function SidebarSessionItem({
                   </span>
                 )}
               </div>
-              <div className="mt-0.5 flex items-center">
+              <div className="mt-0.5 flex items-center gap-1.5">
                 {sessionView.messageCount > 0 && <Badge variant="secondary" className="px-1 py-0 text-xs">{sessionView.messageCount}</Badge>}
+                <SessionMetaBadges meta={sessionMeta} />
               </div>
             </div>
           </div>
@@ -503,6 +532,7 @@ function SidebarSessionItem({
             onSaveEditingSession={onSaveEditingSession}
             onDeleteSession={onDeleteSession}
             onFork={onForkSession ? () => onForkSession(session) : undefined}
+            meta={sessionMeta}
             t={t}
           />
         )}

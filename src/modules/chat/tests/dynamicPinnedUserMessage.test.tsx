@@ -177,7 +177,25 @@ describe('Dynamic Pinned User Message (Requirement 4)', () => {
   });
 
   describe('Mobile Pinned User Message (Translucent bubble and collapsible circular bubble)', () => {
-    it('renders as a translucent bubble card on mobile', () => {
+    it('starts as the small bubble on mobile, without the download actions', () => {
+      render(
+        <DynamicPinnedUserMessage
+          message={dummyUserMessage}
+          onJumpToMessage={vi.fn()}
+          isMobile={true}
+          actions={<button type="button">Download</button>}
+        />
+      );
+
+      expect(screen.getByRole('button', { name: /open active prompt/i })).toBeTruthy();
+      expect(screen.queryByText(/Please refactor the authentication middleware/i)).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Download' })).toBeNull();
+
+      fireEvent.click(screen.getByRole('button', { name: /open active prompt/i }));
+      expect(screen.getByRole('button', { name: 'Download' })).toBeTruthy();
+    });
+
+    it('renders as a translucent bubble card on mobile once opened', () => {
       const onJumpToMessage = vi.fn();
       render(
         <DynamicPinnedUserMessage
@@ -187,6 +205,7 @@ describe('Dynamic Pinned User Message (Requirement 4)', () => {
           isMobile={true}
         />
       );
+      fireEvent.click(screen.getByRole('button', { name: /open active prompt/i }));
 
       expect(screen.getByText(/Please refactor the authentication middleware/i)).toBeTruthy();
       expect(screen.getByRole('button', { name: /full width/i })).toBeTruthy();
@@ -204,7 +223,8 @@ describe('Dynamic Pinned User Message (Requirement 4)', () => {
         />
       );
 
-      // Initially in bubble card mode
+      // Starts as the bubble; open the card first
+      fireEvent.click(screen.getByRole('button', { name: /open active prompt/i }));
       const collapseBtn = screen.getByRole('button', { name: /collapse to bubble/i });
       fireEvent.click(collapseBtn);
 
@@ -230,6 +250,7 @@ describe('Dynamic Pinned User Message (Requirement 4)', () => {
           isMobile={true}
         />
       );
+      fireEvent.click(getByRole('button', { name: /open active prompt/i }));
 
       const contentDiv = getByText(/Please refactor the authentication middleware/i);
       expect(contentDiv.className).toContain('truncate');

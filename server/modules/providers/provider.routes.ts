@@ -9,6 +9,7 @@ import { providerCapabilitiesService } from '@/modules/providers/services/provid
 import { providerCliService } from '@/modules/providers/services/provider-cli.service.js';
 import { providerMcpService } from '@/modules/providers/services/mcp.service.js';
 import { providerIdentityService } from '@/modules/providers/services/provider-identity.service.js';
+import { providerUsageService } from '@/modules/providers/services/provider-usage.service.js';
 import { providerModelsService } from '@/modules/providers/services/provider-models.service.js';
 import { providerTokenUsageService } from '@/modules/providers/services/provider-token-usage.service.js';
 import { providerSkillsService } from '@/modules/providers/services/skills.service.js';
@@ -670,6 +671,16 @@ router.get(
   }),
 );
 
+/** The rate-limit windows the provider last reported for one project folder, or null before any session there reported one. */
+router.get(
+  '/:provider/usage',
+  asyncHandler(async (req: Request, res: Response) => {
+    const provider = parseProvider(req.params.provider);
+    const projectPath = typeof req.query.path === 'string' && path.isAbsolute(req.query.path) ? req.query.path : undefined;
+    res.json(createApiSuccessResponse(providerUsageService.get(provider, projectPath) ?? null));
+  }),
+);
+
 /** The installed CLI version, the newest npm release, whether this server can update the CLI and whether it is doing so. */
 router.get(
   '/:provider/cli',
@@ -1049,6 +1060,16 @@ router.put(
     const summary = parseSessionRenameSummary(req.body);
     const result = sessionsService.renameSessionById(sessionId, summary);
     res.json(createApiSuccessResponse(result));
+  }),
+);
+
+/** Sets the user's colour, tags and note on a conversation (empty values clear them). */
+router.put(
+  '/sessions/:sessionId/meta',
+  asyncHandler(async (req: Request, res: Response) => {
+    const sessionId = parseSessionId(req.params.sessionId);
+    const body = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
+    res.json(createApiSuccessResponse(sessionsService.updateSessionMetaById(sessionId, body)));
   }),
 );
 

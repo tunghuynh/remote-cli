@@ -78,6 +78,8 @@ export type ProviderIdentity = {
   kind: ProviderIdentityKind;
   /** Short name for the title badge: organization, email, proxy host, "API key". */
   label: string;
+  /** Subscription plan (pro, max, team, ...), shown beside the label when known. */
+  plan?: string;
   /** Extra line for the status popup: email and plan, token or key source. */
   detail?: string;
 };
@@ -844,6 +846,27 @@ export type AppErrorOptions = {
   code?: string;
   statusCode?: number;
   details?: unknown;
+};
+
+// ---------------------------
+//----------------- NOTIFICATION TYPES ------------
+/**
+ * One thing that happened and may deserve a notification, as built by createNotificationEvent.
+ *
+ * `kind` decides which preference toggle applies (action_required, stop or error; anything else is always on) and `code`
+ * names the event (permission.required, run.stopped, run.failed, ...). `sessionId` is the app session id when known, and
+ * `meta` carries event details that the shared (desktop) payload may show but the web push payload never does.
+ */
+export type NotificationEvent = {
+  provider: string;
+  sessionId: string | null;
+  kind: string;
+  code: string;
+  meta: Record<string, unknown>;
+  severity: string;
+  requiresUserAction: boolean;
+  dedupeKey: string | null;
+  createdAt: string;
 };
 
 // ---------------------------

@@ -628,6 +628,19 @@ function buildProjectBuckets(searchableSessions: SearchableSessionRow[]): Projec
 }
 
 /**
+ * The ripgrep to run: the binary `@vscode/ripgrep` ships, or `rg` from PATH when that binary was never installed. Its install
+ * script downloads the binary from GitHub, which an install behind a proxy or with `--ignore-scripts` skips, and the search
+ * would otherwise be dead for a user who has ripgrep on the machine.
+ * Consumed by: this service's ripgrep runner and the provider search tests.
+ */
+export function resolveRipgrepCommand(
+  bundledPath: string = rgPath,
+  exists: (candidate: string) => boolean = fsSync.existsSync,
+): string {
+  return exists(bundledPath) ? bundledPath : 'rg';
+}
+
+/**
  * Executes ripgrep with the file list explicitly provided from sessionsDb jsonl paths.
  *
  * This avoids recursive directory walks and uses a fixed known candidate list.
@@ -651,7 +664,7 @@ async function runRipgrepFilesWithMatches(
       pattern,
       ...filePaths,
     ];
-    const rg = spawn(rgPath, args, {
+    const rg = spawn(resolveRipgrepCommand(), args, {
       stdio: ['ignore', 'pipe', 'pipe'],
       windowsHide: true,
     });
@@ -687,7 +700,10 @@ async function runRipgrepFilesWithMatches(
         return;
       }
 
-      reject(error);
+      // A missing binary would otherwise surface as a bare "spawn rg ENOENT" and the client only sees "Search failed".
+      reject((error as NodeJS.ErrnoException).code === 'ENOENT'
+        ? new Error(`ripgrep was not found: the bundled binary (${rgPath}) is missing and no "rg" is on PATH. Install ripgrep, or link it at that path (the Docker image links /usr/bin/rg).`)
+        : error);
     });
 
     rg.on('close', (code) => {

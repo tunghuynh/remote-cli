@@ -15,6 +15,8 @@ export type ProviderIdentity = {
   kind: ProviderIdentityKind;
   /** Short name for the title badge: organization, email, proxy host, "API key". */
   label: string;
+  /** Subscription plan (pro, max, team, ...), shown beside the label when known. */
+  plan?: string;
   /** Extra line for the status popup: email and plan, token or key source. */
   detail?: string;
 };
@@ -124,6 +126,9 @@ export type ProjectSession = {
   messageCount?: number;
   provider?: LLMProvider;
   __provider?: LLMProvider;
+  color?: string | null;
+  tags?: string[];
+  note?: string;
   // Tags the session with the owning project's DB `projectId` so UI handlers
   // (session switching, sidebar focus, etc.) can match against selectedProject.
   __projectId?: string;
@@ -759,6 +764,8 @@ export type CostCommandData = {
   };
   provider?: string;
   model?: string;
+  /** Rate-limit windows last reported for this project's account; absent until a session there reports one. */
+  usage?: ProviderUsageSnapshot;
 };
 
 /** Result payload of the chat `/status` slash command, carrying server version, uptime, provider/model and process telemetry for the command modal's status view. */
@@ -770,8 +777,6 @@ export type StatusCommandData = {
   provider?: string;
   /** Which account or proxy the active provider uses for this project; absent when it cannot be resolved. */
   identity?: ProviderIdentity;
-  /** Rate-limit windows last reported for this project's account; absent until a session there reports one. */
-  usage?: ProviderUsageSnapshot;
   nodeVersion?: string;
   platform?: string;
   pid?: number;
@@ -1673,7 +1678,11 @@ export type ArchivedSessionListItem = {
 export type RecentConversationListItem = Pick<
   ArchivedSessionListItem,
   'sessionId' | 'provider' | 'projectId' | 'projectDisplayName' | 'sessionTitle' | 'lastActivity'
->;
+> & {
+  color?: string | null;
+  tags?: string[];
+  note?: string;
+};
 
 /**
  * The rename the sidebar currently has open, if any.

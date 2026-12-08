@@ -484,6 +484,17 @@ const addSessionAgentProfileColumns = (db: Database): void => {
 };
 
 /**
+ * Adds the user's own marks on a conversation to `sessions`: a colour name, a JSON array of
+ * tags and a free-text note. NULL for every existing row. Idempotent.
+ */
+const addSessionMetaColumns = (db: Database): void => {
+  const columnNames = getTableInfo(db, 'sessions').map((column) => column.name);
+  addColumnToTableIfNotExists(db, 'sessions', columnNames, 'color', 'TEXT');
+  addColumnToTableIfNotExists(db, 'sessions', columnNames, 'tags', 'TEXT');
+  addColumnToTableIfNotExists(db, 'sessions', columnNames, 'note', 'TEXT');
+};
+
+/**
  * Adds the reasoning-effort metadata columns to the custom-model library.
  *
  * Existing rows stay NULL on purpose: no effort levels were ever declared for
@@ -573,6 +584,7 @@ export const runMigrations = (db: Database) => {
     addSessionEffortColumn(db);
     addForkedFromSessionIdColumn(db);
     addSessionAgentProfileColumns(db);
+    addSessionMetaColumns(db);
     addRemotePairingAliasColumn(db);
     ensureProjectsForSessionPaths(db);
     db.exec(SCHEDULED_MESSAGES_TABLE_SCHEMA_SQL);

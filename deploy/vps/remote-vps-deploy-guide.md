@@ -170,6 +170,8 @@ sudo certbot --nginx -d remotecli.example.com        # cấp chứng chỉ + t�
 
 Trỏ hostname của tunnel tới `http://127.0.0.1:3001`; nhớ bật WebSocket (mặc định có). `TRUST_PROXY=1`. **Không** đặt Cloudflare Access trước Controller: iframe sandbox có origin `null`, không gửi cookie Access nên tab sẽ hỏng.
 
+> **Thông báo đẩy (push) cần HTTPS này.** Trình duyệt chỉ cho phép push trên origin an toàn. Trên iPhone phải thêm app vào màn hình chính (iOS 16.4 trở lên) rồi mở từ icon, bật thông báo trong **Settings → Notifications**. Nếu iPhone không nhận được, đặt `REMOTECLI_VAPID_SUBJECT=mailto:<email thật>` trong `.env` (Apple có thể từ chối địa chỉ giả) rồi `up -d` lại.
+
 ## A.7 Đăng ký tài khoản đầu tiên
 
 Mở `https://remotecli.example.com`, đăng ký **ngay** với `REMOTECLI_SETUP_TOKEN` (hoặc `CLOUDCLI_SETUP_TOKEN`). Xong thì token không còn tác dụng với ai đã có tài khoản; vẫn nên giữ bí mật hoặc xóa khỏi `.env` rồi `docker compose ... up -d`.

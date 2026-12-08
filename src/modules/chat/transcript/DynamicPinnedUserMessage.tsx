@@ -1,6 +1,6 @@
 import { memo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ChevronDown, ChevronUp, CircleDot, Loader2, Maximize2, Minimize2, Pin } from 'lucide-react';
+import { ChevronDown, ChevronUp, CircleDot, Loader2, Maximize2, MessageSquareQuote, Minimize2 } from 'lucide-react';
 
 import type { ChatMessage } from '@/shared/types';
 import { useDeviceSettings } from '@/shared/hooks/useDeviceSettings';
@@ -26,7 +26,8 @@ export const DynamicPinnedUserMessage = memo(({
   const isMobile = propIsMobile ?? device.isMobile;
 
   const [isExpanded, setIsExpanded] = useState(false);
-  const [isCircleCollapsed, setIsCircleCollapsed] = useState(false);
+  // On a phone the pinned prompt starts as the small bubble so it does not cover the transcript.
+  const [isCircleCollapsed, setIsCircleCollapsed] = useState(true);
 
   if (!message || message.type !== 'user') {
     return null;
@@ -46,7 +47,6 @@ export const DynamicPinnedUserMessage = memo(({
           aria-label="Pinned user message"
           className="pointer-events-none sticky top-2 z-20 flex items-center justify-end gap-2 px-3"
         >
-          {actions && <div className="pointer-events-auto">{actions}</div>}
           <button
             type="button"
             onClick={() => setIsCircleCollapsed(false)}
@@ -54,7 +54,7 @@ export const DynamicPinnedUserMessage = memo(({
             title={t('pinned.openActivePrompt', 'Open active prompt')}
             aria-label={t('pinned.openActivePrompt', 'Open active prompt')}
           >
-            <Pin className="h-4 w-4" />
+            <MessageSquareQuote className="h-4 w-4" />
             {isProcessing && (
               <span className="absolute -right-0.5 -top-0.5 flex h-3 w-3">
                 <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-purple-400 opacity-75" />
@@ -95,7 +95,7 @@ export const DynamicPinnedUserMessage = memo(({
               className="group flex min-w-0 flex-1 cursor-pointer select-none items-center gap-1.5 text-muted-foreground transition-colors hover:text-foreground"
               title={t('pinned.jumpToMessage', 'Jump to this message')}
             >
-              <Pin className="h-3.5 w-3.5 shrink-0 text-primary/80 transition-transform group-hover:scale-110" />
+              <MessageSquareQuote className="h-3.5 w-3.5 shrink-0 text-primary/80 transition-transform group-hover:scale-110" />
 
               {isProcessing && (
                 <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-purple-500/10 px-1.5 py-0.5 text-[10px] font-medium text-purple-600 dark:text-purple-400">
@@ -182,7 +182,7 @@ export const DynamicPinnedUserMessage = memo(({
             className="group flex min-w-0 flex-1 cursor-pointer select-none items-center gap-1.5 text-muted-foreground transition-colors hover:text-foreground"
             title={t('pinned.jumpToMessage', 'Jump to this message')}
           >
-            <Pin className="h-3.5 w-3.5 shrink-0 text-primary/80 transition-transform group-hover:scale-110" />
+            <MessageSquareQuote className="h-3.5 w-3.5 shrink-0 text-primary/80 transition-transform group-hover:scale-110" />
 
             {isProcessing && (
               <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-purple-500/10 px-2 py-0.5 text-[10px] font-medium text-purple-600 dark:text-purple-400">
