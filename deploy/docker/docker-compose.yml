@@ -1,0 +1,72 @@
+# RemoteCLI in Docker, installed from the published npm package.
+# Copy this folder (Dockerfile + docker-compose.yml) anywhere and run from it:
+#
+#   docker compose up -d --build                 # build and start (http://127.0.0.1:3001)
+#   docker compose logs -f                       # logs
+#   docker compose down                          # stop (data stays in the volume)
+#
+# Update (the in-app update button is off in a container: it would install into the container layer):
+#   REMOTECLI_VERSION=<x.y.z> docker compose build --pull && docker compose up -d
+#
+# Behind a reverse proxy: keep the loopback port below and point nginx/Caddy/cloudflared at 127.0.0.1:3001.
+# Do NOT change the port to "3001:3001": Docker publishes such ports straight through the host firewall.
+name: remotecli
+
+services:
+  remotecli:
+    build:
+      context: .
+      args:
+        REMOTECLI_VERSION: ${REMOTECLI_VERSION:-latest}
+        CLAUDE_CODE_VERSION: ${CLAUDE_CODE_VERSION:-latest}
+        # Only with the docker control block below (see the Dockerfile):
+        # DOCKER_CLI_VERSION: "27.3.1"
+        # COMPOSE_VERSION: "2.29.7"
+    image: remotecli:${REMOTECLI_VERSION:-latest}
+    init: true                          # reaps zombie PTY/shell children and forwards signals
+    restart: unless-stopped
+    environment:
+      HOST: "0.0.0.0"                   # inside the container only; the published port is loopback-only
+      SERVER_PORT: "3001"
+      REMOTECLI_DISABLE_SELF_UPDATE: "1"
+      # REMOTECLI_SETUP_TOKEN: "choose-a-long-random-string"   # required to register the first account when the port is reachable by others
+      # TRUST_PROXY: "1"                                         # number of reverse proxies in front (nginx/Caddy/cloudflared)
+    ports:
+      - "127.0.0.1:3001:3001"
+    volumes:
+      # RemoteCLI data (database, master key, uploads) in a named volume: no uid or SELinux label problems.
+      - remotecli-data:/home/node/.remotecli
+      #
+      # Optional, add what you need (the container user is uid 1000, so the host files must be readable by it):
+      #   Share Claude Code's login and settings with this machine (no copy, both sides see the same files):
+      # - ${HOME}/.claude:/home/node/.claude
+      # - ${HOME}/.claude.json:/home/node/.claude.json
+      #   Projects the agent works on (the same path inside and outside is the easiest):
+      # - ${PROJECTS_DIR:-/srv/projects}:${PROJECTS_DIR:-/srv/projects}
+      #
+      # --- Docker control from inside the container: OFF by default --------------------------------------
+      # WARNING: whoever can use the docker socket is root on the host. With it on, the agent and anyone who can
+      # log in to RemoteCLI can start any container, mount any path and read any file on this machine. The login
+      # page is the only barrier. Turn it on only if you accept that.
+      # 1. Build with DOCKER_CLI_VERSION (and COMPOSE_VERSION for `docker compose`) set in the build args above.
+      # 2. Add this line to the volumes list:
+      # - /var/run/docker.sock:/var/run/docker.sock
+      # 3. Uncomment these two keys of the service (a user of uid 1000 needs the socket's group):
+      #    group_add: ["${DOCKER_GID:-999}"]        # host: getent group docker | cut -d: -f3
+      #    security_opt: ["label=disable"]          # only on SELinux hosts (RHEL, Fedora) where the socket is refused
+      #
+      # gh, glab and wrangler are not in the image: add them to the Dockerfile (apt or npm) and mount the config
+      # folder of each tool you log in to, for example ${HOME}/.config/gh:/home/node/.config/gh
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+volumes:
+  remotecli-data:
+  # To keep the data of an existing container instead of starting empty, use its volume and stop the old
+  # container first (two servers must not open the same database):
+  # remotecli-data:
+  #   external: true
+  #   name: cloudcli-remote-data
