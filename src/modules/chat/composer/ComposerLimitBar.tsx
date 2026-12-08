@@ -33,7 +33,7 @@ export default function ComposerLimitBar({
       onClick={onOpen}
       title={title}
       aria-label={title}
-      className="group absolute inset-x-4 -top-1 z-10 flex h-3 items-center focus-visible:outline-none"
+      className="group absolute inset-x-0 -top-1 z-10 flex h-3 items-center focus-visible:outline-none"
     >
       <span className="block h-0.5 w-full overflow-hidden rounded-full bg-border/60 transition-all group-hover:h-1 group-focus-visible:h-1">
         <span
