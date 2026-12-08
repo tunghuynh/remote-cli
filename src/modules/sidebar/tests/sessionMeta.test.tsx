@@ -4,7 +4,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import React from 'react';
 import { afterEach, test, vi } from 'vitest';
 
-import SessionMetaBadges from '@/shared/ui/SessionMetaBadges';
+import SessionMetaBadges, { SessionColorStripe } from '@/shared/ui/SessionMetaBadges';
 import SidebarTagFilter from '@/modules/sidebar/SidebarTagFilter';
 import SessionMetaDialog from '@/modules/sidebar/SessionMetaDialog';
 import { api } from '@/shared/api';
@@ -31,6 +31,14 @@ test('badges render nothing for an empty meta, and cap visible tags at two', () 
   assert.ok(screen.getByText('a') && screen.getByText('b'));
   assert.equal(screen.queryByText('c'), null);
   assert.ok(screen.getByText('+1'));
+});
+
+test('colour shows only as the row stripe, not as a badge', () => {
+  const { container } = render(<SessionMetaBadges meta={{ color: 'red', tags: [], note: '' }} />);
+  assert.equal(container.firstChild, null);
+
+  render(<SessionColorStripe color="red" />);
+  assert.ok(screen.getByTestId('session-color-stripe').className.includes('bg-red-500'));
 });
 
 test('tag filter toggles the chosen tag and clears it on a second press', () => {
