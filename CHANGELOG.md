@@ -3,6 +3,18 @@
 All notable changes to RemoteCLI will be documented in this file.
 
 
+## [1.3.5](https://github.com/tunghuynh/remote-cli/compare/v1.3.4...v1.3.5) (2026-12-08)
+
+### New Features
+
+* **deploy:** slim container image and protected deploy path ([b29bb49](https://github.com/tunghuynh/remote-cli/commit/b29bb49237e873f71d88030312a2b9ab69c89349))
+* **deploy:** ssh forced-command broker for host commands and docker ([beb6763](https://github.com/tunghuynh/remote-cli/commit/beb6763344f571bc27d008775e22d13bc304734e))
+* **system:** let the host operator own updates and hide secrets from PTYs ([3929556](https://github.com/tunghuynh/remote-cli/commit/39295569333f98b3aff3986bacbee6c3ebf20405))
+
+### Documentation
+
+* state the front door decision and what the agent can reach ([ac3530a](https://github.com/tunghuynh/remote-cli/commit/ac3530a2931f08a4a43be0979af56106f196a49f))
+
 ## [1.3.4](https://github.com/tunghuynh/remote-cli/compare/v1.3.3...v1.3.4) (2026-12-08)
 
 ### New Features
