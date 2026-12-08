@@ -1,11 +1,11 @@
 import { useState } from 'react';
 
-import { buildUsageLimits, mostConstrainedLimit, USAGE_TONE_FILL } from '@/modules/chat/modals/usageLimits';
+import { buildUsageLimits, composerLimit, USAGE_TONE_FILL } from '@/modules/chat/modals/usageLimits';
 import type { ProviderUsageSnapshot } from '@/shared/types';
 
 /**
- * Rendered along the top edge of the chat input: a thin bar showing the rate-limit window closest
- * to its limit. Grey track with a coloured fill (amber past 70%, red past 90% or once reached);
+ * Rendered along the top edge of the chat input: a thin bar showing the five-hour rate-limit window
+ * (or a window that has been reached). Grey track with a coloured fill (amber past 70%, red past 90% or once reached);
  * pressing it opens the token usage dialog with every window. Renders nothing without a report.
  */
 export default function ComposerLimitBar({
@@ -17,7 +17,7 @@ export default function ComposerLimitBar({
 }) {
   // The countdown in the tooltip is as of when the bar appeared; a new report remounts nothing but changes the fill.
   const [shownAt] = useState(Date.now);
-  const limit = usage ? mostConstrainedLimit(buildUsageLimits(usage, shownAt)) : null;
+  const limit = usage ? composerLimit(buildUsageLimits(usage, shownAt)) : null;
   if (!limit) {
     return null;
   }
