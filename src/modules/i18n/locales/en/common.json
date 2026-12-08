@@ -254,6 +254,7 @@
     "manualUpgrade": "Manual upgrade:",
     "npmUpgradeCommand": "npm install -g @tunghuynh/remotecli@latest",
     "manualUpgradeHint": "Or click \"Update Now\" to run the update automatically.",
+    "managedByHost": "This server is updated by its host operator; the in-app update is turned off.",
     "updateCompleted": "Update completed successfully!",
     "restartServer": "Please restart the server to apply changes.",
     "updateFailed": "Update failed",

@@ -72,6 +72,8 @@ const __dirname = getModuleDirectory(import.meta.url);
 // Resolving the app root once keeps every repo-level lookup below aligned across both layouts.
 const APP_ROOT = findApplicationRoot(__dirname);
 const installMode = fs.existsSync(path.join(APP_ROOT, '.git')) ? 'git' : 'npm';
+// The host operator owns updates (for example a container image rebuilt by the deploy script): the in-app update is refused and its button hidden.
+const selfUpdateDisabled = ['1', 'true', 'yes'].includes((process.env.REMOTECLI_DISABLE_SELF_UPDATE || '').trim().toLowerCase());
 // Version of the code that is actually running, captured once at process
 // startup. This intentionally does NOT re-read package.json per request: after
 // an update replaces the files on disk, package.json reflects the NEW version
@@ -91,6 +93,7 @@ const systemRoutes = createSystemModule({
     appRoot: APP_ROOT,
     installMode,
     isPlatform: IS_PLATFORM,
+    selfUpdateDisabled,
     packageName: PACKAGE_NAME,
     currentVersion: RUNNING_VERSION || '1.0.0',
 });
@@ -190,6 +193,7 @@ app.get('/api/auth/version', async (_req, res) => {
         status: 'ok',
         timestamp: new Date().toISOString(),
         installMode,
+        selfUpdateDisabled,
         version: RUNNING_VERSION,
         latestVersion: versionCheck?.latestVersion ?? null,
         updateAvailable: versionCheck?.updateAvailable ?? false,

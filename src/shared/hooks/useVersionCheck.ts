@@ -15,6 +15,7 @@ import type { InstallMode, ReleaseInfo } from '@/shared/types';
  */
 export const useVersionCheck = () => {
   const [installMode, setInstallMode] = useState<InstallMode>('git');
+  const [selfUpdateDisabled, setSelfUpdateDisabled] = useState(false);
   const [runningVersion, setRunningVersion] = useState<string | null>(null);
   const [restartRequired, setRestartRequired] = useState(false);
   const [latestVersion, setLatestVersion] = useState<string | null>(null);
@@ -57,6 +58,8 @@ export const useVersionCheck = () => {
         if (data.installMode === 'npm' || data.installMode === 'git') {
           setInstallMode(data.installMode);
         }
+        // The host operator owns updates for this install: hide the in-app update action.
+        setSelfUpdateDisabled(data.selfUpdateDisabled === true);
         // `data.version` is the version the server process is actually running.
         // This module's `version` is baked into the frontend bundle at build
         // time, so it reflects the installed (on-disk) package. If they differ,
@@ -87,6 +90,7 @@ export const useVersionCheck = () => {
     currentVersion,
     releaseInfo,
     installMode,
+    selfUpdateDisabled,
     runningVersion,
     restartRequired,
     isChecking,

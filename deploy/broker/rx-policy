@@ -1,0 +1,12 @@
+#!/usr/bin/python3
+# Dev-only policy CLI. Installed root-owned; sudoers lets only the policy admin run it.
+import os
+import sys
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+
+from rxlib import policycli  # noqa: E402
+
+if __name__ == "__main__":
+    sys.exit(policycli.main())

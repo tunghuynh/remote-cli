@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "rules": [
+    {"id": "default-gh", "effect": "allow", "command": "gh", "argv": [], "comment": "grammar: pr, issue, repo view|list, run, workflow list|view, release list|view"},
+    {"id": "default-glab", "effect": "allow", "command": "glab", "argv": [], "comment": "grammar: mr, issue, ci"},
+    {"id": "default-wrangler", "effect": "allow", "command": "wrangler", "argv": [], "comment": "grammar: whoami, deployments, tail, versions, deploy, dev, secret, kv, r2 (user decision)"},
+    {"id": "default-docker", "effect": "allow", "command": "docker", "argv": [], "comment": "grammar: containers, images, volumes, networks, compose; protected containers are refused by the grammar"}
+  ]
+}
