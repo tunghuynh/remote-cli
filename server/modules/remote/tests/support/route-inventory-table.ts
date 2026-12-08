@@ -93,7 +93,7 @@ export function mountMismatches(indexSource: string, modules: readonly RouteModu
 }
 
 /** Rows (method x path) the whole inventory expands to (allow + deny). Pinned: a different number is a route change to review. */
-export const EXPECTED_INVENTORY_ROWS = 244;
+export const EXPECTED_INVENTORY_ROWS = 245;
 
 /** The literal-path registrations of `server/index.ts` that are not router mounts (everything else must be in ROUTE_MODULES). */
 export const INDEX_OTHER_LITERALS: ReadonlyArray<{ call: string; note: string }> = [
