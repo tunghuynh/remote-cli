@@ -1,5 +1,5 @@
 import { useProviderIdentity } from '@/modules/project-workspace/hooks/useProviderIdentity';
-import type { LLMProvider, ProviderIdentityKind } from '@/shared/types';
+import type { LLMProvider, ProviderIdentity, ProviderIdentityKind } from '@/shared/types';
 
 const KIND_STYLES: Record<ProviderIdentityKind, string> = {
   team: 'border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-300',
@@ -15,6 +15,17 @@ const KIND_STYLES: Record<ProviderIdentityKind, string> = {
 export const shortIdentityLabel = (label: string): string => {
   const at = label.indexOf('@');
   return at > 0 ? label.slice(0, at) : label;
+};
+
+/**
+ * The plan of an account login. Servers that predate the `plan` field still put it last in `detail`
+ * ("max", or "email · team"), so read it from there rather than show no plan against them.
+ */
+const planOf = (identity: ProviderIdentity): string | undefined => {
+  if (identity.plan) return identity.plan;
+  if (identity.kind !== 'personal' && identity.kind !== 'team') return undefined;
+  const last = identity.detail?.split(' · ').pop()?.trim();
+  return last && /^[a-z]+$/i.test(last) ? last : undefined;
 };
 
 const planLabel = (plan: string): string => plan.charAt(0).toUpperCase() + plan.slice(1).toLowerCase();
@@ -36,14 +47,16 @@ export default function ProviderIdentityBadge({
     return null;
   }
 
+  const plan = planOf(identity);
+
   return (
     <span
       title={[identity.label, identity.detail].filter(Boolean).join(' · ')}
       data-identity-kind={identity.kind}
       className={`flex min-w-0 max-w-40 items-center gap-1 rounded-full border px-1.5 py-px text-[10px] font-medium leading-tight ${KIND_STYLES[identity.kind]}`}
     >
-      {identity.plan && <span className="flex-shrink-0 font-semibold">{planLabel(identity.plan)}</span>}
-      {identity.plan && <span aria-hidden="true" className="flex-shrink-0 opacity-50">·</span>}
+      {plan && <span className="flex-shrink-0 font-semibold">{planLabel(plan)}</span>}
+      {plan && <span aria-hidden="true" className="flex-shrink-0 opacity-50">·</span>}
       <span className="min-w-0 truncate">{shortIdentityLabel(identity.label)}</span>
     </span>
   );

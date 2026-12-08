@@ -73,3 +73,11 @@ test('a personal login shows the plan and only the part of the email before the 
   assert.equal(badge.textContent, 'Max·me');
   assert.ok(badge.getAttribute('title')?.includes('me@example.com'));
 });
+
+test('a server without the plan field still gets the plan, read from the detail', async () => {
+  identity.mockReturnValue(answer({ provider: 'claude', kind: 'personal', label: 'me@example.com', detail: 'max' }));
+  render(<ProviderIdentityBadge provider="claude" projectPath={nextFolder()} />);
+
+  const badge = (await screen.findByText('me')).closest('[data-identity-kind]')!;
+  assert.equal(badge.textContent, 'Max·me');
+});
