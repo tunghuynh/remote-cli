@@ -118,6 +118,20 @@ Or start on a custom port:
 remotecli --port 8080
 ```
 
+### Running as a service: update and restart from the UI
+
+After an update the server has to restart. Let a supervisor do it and tell RemoteCLI so by setting `REMOTECLI_SUPERVISED=1`; the UI then shows a **Restart now** button after an update (and in the "restart required" banner), which makes the server exit cleanly so the supervisor starts the new version. Use it only where something really restarts the process, for example a systemd unit with `Restart=always` or a container restart policy; without a supervisor the button is not shown and the endpoint answers 409, so a hand-started server is never stopped by it.
+
+```ini
+# /etc/systemd/system/remotecli.service (excerpt)
+[Service]
+Environment=REMOTECLI_SUPERVISED=1
+Restart=always
+RestartSec=3
+```
+
+A system service is not tied to any ssh session, so closing the terminal does not stop it; manage it with `sudo systemctl start|stop|restart|status remotecli` and read the log with `journalctl -u remotecli -f`.
+
 ### Accessing the Web UI
 
 Once started, open your browser and navigate to:

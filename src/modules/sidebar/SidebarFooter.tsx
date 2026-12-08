@@ -2,12 +2,14 @@ import { ArrowUpCircle, AlertTriangle } from 'lucide-react';
 import type { TFunction } from 'i18next';
 
 import { BRAND } from '@/shared/constants';
+import { RestartServerButton } from '@/shared/ui/RestartServerButton';
 import { IS_PLATFORM } from '@/shared/utils';
 import type { ReleaseInfo } from '@/shared/types';
 
 type SidebarFooterProps = {
   updateAvailable: boolean;
   restartRequired: boolean;
+  restartSupported?: boolean;
   releaseInfo: ReleaseInfo | null;
   latestVersion: string | null;
   currentVersion: string;
@@ -22,6 +24,7 @@ type SidebarFooterProps = {
 export default function SidebarFooter({
   updateAvailable,
   restartRequired,
+  restartSupported = false,
   releaseInfo,
   latestVersion,
   currentVersion,
@@ -42,6 +45,16 @@ export default function SidebarFooter({
                 {t('version.restartRequired')}
               </span>
             </div>
+            {restartSupported && (
+              <div className="mt-1.5">
+                <RestartServerButton
+                  label={t('version.restartNow')}
+                  busyLabel={t('version.restarting')}
+                  failedLabel={t('version.restartFailed')}
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-md bg-amber-500 px-2.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-amber-600 disabled:cursor-not-allowed disabled:opacity-60"
+                />
+              </div>
+            )}
           </div>
         </>
       )}

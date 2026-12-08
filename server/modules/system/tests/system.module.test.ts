@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { runShellCommand } from '../system.module.js';
+import { runShellCommand, scheduleProcessRestart } from '../system.module.js';
 
 test('runShellCommand streams stdout, stderr and captures exitCode 0', async () => {
   const outputs: string[] = [];
@@ -64,4 +64,23 @@ test('runShellCommand on Windows uses Windows shell instead of sh', async () => 
       configurable: true,
     });
   }
+});
+
+test('scheduleProcessRestart sends SIGTERM to this process after the response, then forces an exit if shutdown hangs', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const signals: Array<[number, string]> = [];
+  const exits: number[] = [];
+
+  scheduleProcessRestart(
+    (pid, signal) => { signals.push([pid, signal]); },
+    (code) => { exits.push(code); },
+    5_000,
+  );
+
+  assert.deepEqual(signals, [], 'nothing happens before the response had time to leave');
+  t.mock.timers.tick(300);
+  assert.deepEqual(signals, [[process.pid, 'SIGTERM']]);
+  assert.deepEqual(exits, [], 'the graceful shutdown gets its time first');
+  t.mock.timers.tick(5_000);
+  assert.deepEqual(exits, [0]);
 });
