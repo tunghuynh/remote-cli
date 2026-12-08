@@ -69,14 +69,14 @@ export default function SessionMetaDialog({ sessionId, sessionName, meta, onClos
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent className="max-w-md">
-        <DialogTitle>Tags, colour &amp; note</DialogTitle>
-        <p className="-mt-1 truncate text-xs text-muted-foreground" title={sessionName}>{sessionName}</p>
+      <DialogContent aria-describedby="session-meta-description" className="max-h-[90dvh] w-[calc(100vw-2rem)] max-w-md overflow-y-auto p-5">
+        <DialogTitle className="not-sr-only text-base font-semibold text-foreground">Tags, colour &amp; note</DialogTitle>
+        <p id="session-meta-description" className="mt-0.5 truncate text-xs text-muted-foreground" title={sessionName}>{sessionName}</p>
 
-        <div className="mt-3 space-y-4">
+        <div className="mt-4 space-y-5">
           <div>
-            <p className="mb-1.5 text-xs font-medium text-muted-foreground">Colour</p>
-            <div className="flex flex-wrap items-center gap-2" role="radiogroup" aria-label="Colour">
+            <p className="mb-2 text-xs font-medium text-muted-foreground">Colour</p>
+            <div className="-m-1 flex flex-wrap items-center gap-2.5 p-1" role="radiogroup" aria-label="Colour">
               <button
                 type="button"
                 role="radio"
@@ -102,10 +102,10 @@ export default function SessionMetaDialog({ sessionId, sessionName, meta, onClos
           </div>
 
           <div>
-            <p className="mb-1.5 text-xs font-medium text-muted-foreground">Tags</p>
+            <p className="mb-2 text-xs font-medium text-muted-foreground">Tags</p>
             <div className="flex flex-wrap gap-1.5">
               {tags.map((tag) => (
-                <span key={tag} className="flex items-center gap-1 rounded bg-muted px-1.5 py-0.5 text-xs">
+                <span key={tag} className="flex items-center gap-1 rounded-md bg-muted px-2 py-1 text-xs">
                   {tag}
                   <button type="button" aria-label={`Remove tag ${tag}`} onClick={() => setTags(tags.filter((existing) => existing !== tag))}>
                     <X className="h-3 w-3" />
@@ -126,27 +126,27 @@ export default function SessionMetaDialog({ sessionId, sessionName, meta, onClos
                   addTag(tagDraft);
                 }
               }}
-              className="mt-2 w-full rounded border border-border bg-background px-2 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-primary"
+              className="mt-2 w-full rounded-lg border border-border bg-background px-3 py-2 text-base focus:outline-none focus:ring-1 focus:ring-primary sm:text-sm"
             />
           </div>
 
           <div>
-            <p className="mb-1.5 text-xs font-medium text-muted-foreground">Note</p>
+            <p className="mb-2 text-xs font-medium text-muted-foreground">Note</p>
             <textarea
               value={note}
               maxLength={SESSION_MAX_NOTE_LENGTH}
               rows={4}
               onChange={(event) => setNote(event.target.value)}
               aria-label="Note"
-              className="w-full resize-none rounded border border-border bg-background px-2 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-primary"
+              className="w-full resize-none rounded-lg border border-border bg-background px-3 py-2 text-base focus:outline-none focus:ring-1 focus:ring-primary sm:text-sm"
             />
           </div>
 
           {error && <p role="alert" className="text-xs text-red-500">{error}</p>}
 
-          <div className="flex justify-end gap-2">
-            <Button variant="ghost" size="sm" onClick={onClose} disabled={isSaving}>Cancel</Button>
-            <Button size="sm" onClick={() => void save()} disabled={isSaving}>{isSaving ? 'Saving…' : 'Save'}</Button>
+          <div className="flex flex-wrap justify-end gap-2 pt-1">
+            <Button variant="outline" onClick={onClose} disabled={isSaving}>Cancel</Button>
+            <Button onClick={() => void save()} disabled={isSaving}>{isSaving ? 'Saving…' : 'Save'}</Button>
           </div>
         </div>
       </DialogContent>
