@@ -66,7 +66,7 @@ with that message until one of these is done:
   files owned by uid N) and prints a warning.
 - `install-deploy.sh` refuses a `--prefix` or `--sha-file` under `/u01` or `/home`, refuses a source directory that is
   group/other-writable unless `--force-source`, and prints the sha256 of every source file before it installs anything.
-  Review the repo diff, compare the printed hashes with what you reviewed, then install.
+  Compare the printed hashes with the verified tarball (see "Get the tooling from npm"), then install.
 
 ### Cutover audit (once, before the first protected deploy)
 
@@ -107,13 +107,39 @@ must be removed or renamed **by `dev`**, otherwise the protected path protects n
   `~/.claude` and `~/.claude.json` are bind mounts from the host's `/home/dev`, shared live with no copy. The whole
   `/home/dev` is not mounted.
 
+## Get the tooling from npm (the only supported source)
+
+The app and the tooling that deploys it are one published package, `@tunghuynh/remotecli@VERSION`: the image installs the
+app from npm, and this package also carries `deploy/broker`, `deploy/slim` and the three docs. Do not clone the repository
+to set a host up: one pinned version gives a matching app and tooling, and the published tarball is what you verify.
+The tooling ships from the first release whose tarball contains `deploy/` (check with `tar tzf` below); older releases
+do not have it.
+
+On the host, as root, in a root-owned directory (the install scripts refuse a source that group or other can write):
+
+```bash
+V=<version>                                   # the release to deploy
+D=/root/remotecli-$V; install -d -m 700 $D; cd $D
+npm pack @tunghuynh/remotecli@$V               # npm checks the download against the registry integrity itself
+npm view @tunghuynh/remotecli@$V dist.integrity
+echo "sha512-$(openssl dgst -sha512 -binary tunghuynh-remotecli-$V.tgz | base64 -w0)"   # must be identical
+tar tzf tunghuynh-remotecli-$V.tgz | grep -c "^package/deploy/"            # > 0: this release ships the tooling
+tar xzf tunghuynh-remotecli-$V.tgz            # unpacks to ./package (root-owned, mode 644/755)
+cd package                                    # every path below is relative to this directory
+```
+
+Upgrade flow for every new release `V2`: repeat the block above for `V2` in a new directory, then
+`sudo deploy/slim/install-deploy.sh --dry-run` (compare the printed hashes with that tarball), `sudo deploy/slim/install-deploy.sh`,
+and, only if the broker changed, `sudo deploy/broker/install-broker.sh` (idempotent; it never overwrites `broker.json` or
+the policy files). Then build and deploy `V2` as below. The previous directory is the rollback source for the tooling.
+
 ## Build
 
 ```bash
-sudo ./install-deploy.sh --dry-run        # review what it would do; review the repo diff first
-sudo ./install-deploy.sh                  # /opt/remotecli/deploy + /etc/remotecli/deploy.sha256
-/opt/remotecli/deploy/build-image.sh 1.3.3 --dry-run
-/opt/remotecli/deploy/build-image.sh 1.3.3 [--claude-code-version X.Y.Z]
+sudo deploy/slim/install-deploy.sh --dry-run   # review what it would do (run from the unpacked package)
+sudo deploy/slim/install-deploy.sh             # /opt/remotecli/deploy + /etc/remotecli/deploy.sha256
+/opt/remotecli/deploy/build-image.sh $V --dry-run
+/opt/remotecli/deploy/build-image.sh $V [--claude-code-version X.Y.Z]
 ```
 
 The build refuses under 3 GB free on the docker root. The unpacked package is more than 1.4 GB, the layer sits next to the
@@ -259,9 +285,12 @@ Record the results per release. Where a path misses the shim, the real binaries 
 
 ## Tests
 
+These tests live in the repository only (the published package does not ship `tests/`). From a checkout:
+
 ```bash
 bash deploy/slim/tests/run.sh          # shell assertions with a stub docker + node --test for hostexec
 node --test deploy/slim/tests/hostexec.test.mjs
+npx tsx --tsconfig server/tsconfig.json --test server/modules/system/tests/package-tooling.test.ts   # packs the real package and runs the tooling from the unpacked layout
 ```
 
 The stub cannot prove real docker, sshd or key-permission behaviour; see the checklist in the delivery report for what to

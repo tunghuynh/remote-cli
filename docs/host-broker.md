@@ -257,6 +257,8 @@ short flags such as `-eFOO=value`, including for requests the grammar refuses.
 
 ## Install
 
+Run from the unpacked npm package, as root (how to fetch and verify it: `docs/slim-container.md`, "Get the tooling from npm"):
+
 ```bash
 sudo deploy/broker/install-broker.sh --dry-run --project-dir /srv/app     # show what would happen
 sudo deploy/broker/install-broker.sh --project-dir /srv/app --policy-admin dev
@@ -307,6 +309,8 @@ sudo sed -i '/ agent-1$/d' /etc/remotecli/authorized_keys.rx                    
 Rotate immediately if the agent is suspected compromised.
 
 ## Tests
+
+The unit tests live in the repository only (the published package does not ship `tests/`). From a checkout:
 
 ```bash
 cd deploy/broker && python3 -m unittest discover          # Python 3.9, stdlib only, about 15 s
