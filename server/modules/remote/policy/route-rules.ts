@@ -183,6 +183,7 @@ export const REMOTE_ALLOW_RULES: ReadonlyArray<RouteRule & { methods: readonly s
   allow('POST', '/api/providers/sessions/*/restore', PROVIDER_SESSIONS),
   allow('POST', '/api/providers/sessions/*/fork', PROVIDER_SESSIONS),
   allow('PUT', '/api/providers/sessions/*', PROVIDER_SESSIONS),
+  allow('PUT', '/api/providers/sessions/*/meta', PROVIDER_SESSIONS),
   allow('GET', '/api/providers/sessions/*/messages', PROVIDER_SESSIONS),
   allow('GET', '/api/providers/sessions/*/workflows/*/agents/*', PROVIDER_SESSIONS),
   allow('GET', '/api/providers/search/sessions', 'conversation search (SSE)'),

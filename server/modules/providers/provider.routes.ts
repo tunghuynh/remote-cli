@@ -1063,6 +1063,16 @@ router.put(
   }),
 );
 
+/** Sets the user's colour, tags and note on a conversation (empty values clear them). */
+router.put(
+  '/sessions/:sessionId/meta',
+  asyncHandler(async (req: Request, res: Response) => {
+    const sessionId = parseSessionId(req.params.sessionId);
+    const body = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
+    res.json(createApiSuccessResponse(sessionsService.updateSessionMetaById(sessionId, body)));
+  }),
+);
+
 router.get(
   '/sessions/:sessionId/messages',
   asyncHandler(async (req: Request, res: Response) => {

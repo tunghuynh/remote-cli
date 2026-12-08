@@ -16,6 +16,7 @@ import type {
   SessionAgentSnapshot,
   WorkflowAgentActivity,
 } from '@/shared/types.js';
+import { parseSessionMetaInput, readSessionMeta, type SessionMeta, type SessionMetaInput } from '@/shared/session-meta.js';
 import { AppError, sliceTailPage } from '@/shared/utils.js';
 
 /**
@@ -67,7 +68,7 @@ type ArchivedSessionListItem = {
 type RecentSessionListItem = Pick<
   ArchivedSessionListItem,
   'sessionId' | 'provider' | 'projectId' | 'projectDisplayName' | 'sessionTitle' | 'lastActivity'
->;
+> & SessionMeta;
 
 type RecentSessionsPage = {
   conversations: RecentSessionListItem[];
@@ -75,7 +76,7 @@ type RecentSessionsPage = {
   hasMore: boolean;
 };
 
-type SessionDetails = {
+type SessionDetails = SessionMeta & {
   /** Canonical app-facing session id (may differ from the looked-up id when a provider-native id was given). */
   sessionId: string;
   provider: LLMProvider;
@@ -243,6 +244,7 @@ export const sessionsService = {
         projectDisplayName: resolveProjectDisplayName(projectPath, project?.custom_project_name),
         sessionTitle: session.custom_name?.trim() || session.session_id,
         lastActivity: session.updated_at ?? session.created_at ?? null,
+        ...readSessionMeta(session),
       };
     });
 
@@ -636,6 +638,7 @@ export const sessionsService = {
       updatedAt: session.updated_at ?? null,
       lastActivity: session.updated_at ?? session.created_at ?? null,
       isArchived: Boolean(session.isArchived),
+      ...readSessionMeta(session),
       project: project && projectPath
         ? {
             projectId: project.project_id,
@@ -766,6 +769,32 @@ export const sessionsService = {
   /**
    * Renames one session by id without requiring the caller to pass provider.
    */
+  /**
+   * Stores the user's colour, tags and note on one session; an empty value clears it.
+   */
+  updateSessionMetaById(sessionId: string, input: SessionMetaInput): { sessionId: string } & SessionMeta {
+    const session = sessionsDb.getSessionById(sessionId);
+    if (!session) {
+      throw new AppError(`Session "${sessionId}" was not found.`, {
+        code: 'SESSION_NOT_FOUND',
+        statusCode: 404,
+      });
+    }
+
+    let meta: SessionMeta;
+    try {
+      meta = parseSessionMetaInput(input);
+    } catch (error) {
+      throw new AppError(error instanceof Error ? error.message : 'Invalid session meta.', {
+        code: 'INVALID_SESSION_META',
+        statusCode: 400,
+      });
+    }
+
+    sessionsDb.updateSessionMeta(sessionId, meta);
+    return { sessionId, ...meta };
+  },
+
   renameSessionById(sessionId: string, summary: string): { sessionId: string; summary: string } {
     const session = sessionsDb.getSessionById(sessionId);
     if (!session) {

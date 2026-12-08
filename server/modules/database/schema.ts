@@ -150,6 +150,11 @@ CREATE TABLE IF NOT EXISTS sessions (
     -- orchestrator + agents it runs with. Both NULL for a plain chat.
     agent_scope_project_id TEXT,
     agent_profile_snapshot TEXT,
+    -- What the user adds to a conversation: a colour name, a JSON array of tags
+    -- and a free-text note. NULL when unset.
+    color TEXT,
+    tags TEXT,
+    note TEXT,
     isArchived BOOLEAN DEFAULT 0,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,

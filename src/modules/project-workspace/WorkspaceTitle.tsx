@@ -5,6 +5,8 @@ import type { AppTab, LLMProvider, Project, ProjectSession } from '@/shared/type
 import { usePlugins } from '@/modules/plugins';
 import { getSessionTitle } from '@/shared/utils';
 import ProviderIdentityBadge from '@/modules/project-workspace/ProviderIdentityBadge';
+import SessionMetaBadges from '@/shared/ui/SessionMetaBadges';
+import { readSessionMeta } from '@/shared/session-meta';
 import { useSessionTitleRename } from '@/modules/project-workspace/hooks/useSessionTitleRename';
 
 type WorkspaceTitleProps = {
@@ -17,11 +19,12 @@ type WorkspaceTitleProps = {
 };
 
 /** The project name under the title, with the account the provider uses for it beside the name. */
-function ProjectNameLine({ project, provider, className }: { project: Project; provider: LLMProvider; className: string }) {
+function ProjectNameLine({ project, provider, className, session }: { project: Project; provider: LLMProvider; className: string; session?: ProjectSession | null }) {
   return (
     <div className={`flex min-w-0 items-center gap-1.5 leading-tight text-muted-foreground ${className}`}>
       <span className="truncate">{project.displayName}</span>
       <ProviderIdentityBadge provider={provider} projectPath={project.fullPath || project.path} />
+      {session && <SessionMetaBadges meta={readSessionMeta(session)} className="flex-shrink-0" />}
     </div>
   );
 }
@@ -124,7 +127,7 @@ export default function WorkspaceTitle({
                 {sessionTitle}
               </h2>
             )}
-            <ProjectNameLine project={selectedProject} provider={selectedSession.__provider ?? 'claude'} className="text-[11px]" />
+            <ProjectNameLine project={selectedProject} provider={selectedSession.__provider ?? 'claude'} className="text-[11px]" session={selectedSession} />
           </div>
         ) : showChatNewSession ? (
           <div className="min-w-0">

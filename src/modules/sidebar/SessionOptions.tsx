@@ -1,5 +1,5 @@
-import { useEffect, useRef } from 'react';
-import { Check, Edit2, GitBranch, MoreHorizontal, Trash2, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Check, Edit2, GitBranch, MoreHorizontal, Tags, Trash2, X } from 'lucide-react';
 import type { TFunction } from 'i18next';
 
 import { ActionMenu } from '@/shared/ui';
@@ -7,6 +7,8 @@ import { cn } from '@/shared/utils';
 import type { LLMProvider } from '@/shared/types';
 import { useSessionForkingProviders } from '@/shared/hooks/useProviderCapabilities';
 import { useProviderSessionIdCopy } from '@/modules/sidebar/hooks/useProviderSessionIdCopy';
+import SessionMetaDialog from '@/modules/sidebar/SessionMetaDialog';
+import type { SessionMeta } from '@/shared/session-meta';
 import { PROVIDER_LABELS } from '@/modules/sidebar/utils/sidebarProjectFormatting';
 
 type SessionOptionsProps = {
@@ -31,6 +33,8 @@ type SessionOptionsProps = {
   onFork?: () => void;
   /** Withheld where the row has nowhere to send a delete. */
   canDelete?: boolean;
+  /** The colour, tags and note the row shows; present where the row knows them. */
+  meta?: SessionMeta;
   className?: string;
   t: TFunction;
 };
@@ -59,10 +63,12 @@ export default function SessionOptions({
   onDeleteSession,
   onFork,
   canDelete = true,
+  meta,
   className,
   t,
 }: SessionOptionsProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const [isMetaOpen, setIsMetaOpen] = useState(false);
   const providerLabel = PROVIDER_LABELS[provider];
   const { copyState, copyLabel, setOptionsOpen, handleCopyAction, isCopyPending, CopyStateIcon } =
     useProviderSessionIdCopy(sessionId, providerLabel);
@@ -167,6 +173,12 @@ export default function SessionOptions({
               onSelect: () => onStartEditingSession(projectId, sessionId, sessionName),
             }] : []),
             {
+              key: 'meta',
+              label: 'Tags, colour & note',
+              icon: Tags,
+              onSelect: () => setIsMetaOpen(true),
+            },
+            {
               key: 'copy',
               label: copyLabel,
               description: copyState === 'error' ? 'Click to try again.' : undefined,
@@ -191,6 +203,14 @@ export default function SessionOptions({
               onSelect: () => onDeleteSession(sessionId, sessionName),
             }] : []),
           ]}
+        />
+      )}
+      {isMetaOpen && (
+        <SessionMetaDialog
+          sessionId={sessionId}
+          sessionName={sessionName}
+          meta={meta ?? { color: null, tags: [], note: '' }}
+          onClose={() => setIsMetaOpen(false)}
         />
       )}
     </div>
