@@ -22,9 +22,9 @@ type WorkspaceTitleProps = {
 function ProjectNameLine({ project, provider, className, session }: { project: Project; provider: LLMProvider; className: string; session?: ProjectSession | null }) {
   return (
     <div className={`flex min-w-0 items-center gap-1.5 leading-tight text-muted-foreground ${className}`}>
-      <span className="truncate">{project.displayName}</span>
+      <span className="max-w-[60%] flex-shrink-0 truncate" title={project.displayName}>{project.displayName}</span>
       <ProviderIdentityBadge provider={provider} projectPath={project.fullPath || project.path} />
-      {session && <SessionMetaBadges meta={readSessionMeta(session)} className="flex-shrink-0" />}
+      {session && <SessionMetaBadges meta={readSessionMeta(session)} className="hidden flex-shrink-0 sm:flex" />}
     </div>
   );
 }

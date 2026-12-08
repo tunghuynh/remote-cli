@@ -78,6 +78,8 @@ export type ProviderIdentity = {
   kind: ProviderIdentityKind;
   /** Short name for the title badge: organization, email, proxy host, "API key". */
   label: string;
+  /** Subscription plan (pro, max, team, ...), shown beside the label when known. */
+  plan?: string;
   /** Extra line for the status popup: email and plan, token or key source. */
   detail?: string;
 };

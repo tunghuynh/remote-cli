@@ -11,6 +11,14 @@ const KIND_STYLES: Record<ProviderIdentityKind, string> = {
   unknown: '',
 };
 
+/** "tung@example.com" → "tung": the plan chip and the tooltip carry the rest, and the title has little room. */
+export const shortIdentityLabel = (label: string): string => {
+  const at = label.indexOf('@');
+  return at > 0 ? label.slice(0, at) : label;
+};
+
+const planLabel = (plan: string): string => plan.charAt(0).toUpperCase() + plan.slice(1).toLowerCase();
+
 /**
  * Rendered beside the project name in the workspace title: the organization, email or
  * proxy the provider uses for this folder, with the plan or token source as its tooltip.
@@ -32,9 +40,11 @@ export default function ProviderIdentityBadge({
     <span
       title={[identity.label, identity.detail].filter(Boolean).join(' · ')}
       data-identity-kind={identity.kind}
-      className={`max-w-40 flex-shrink-0 truncate rounded-full border px-1.5 py-px text-[10px] font-medium leading-tight ${KIND_STYLES[identity.kind]}`}
+      className={`flex min-w-0 max-w-40 items-center gap-1 rounded-full border px-1.5 py-px text-[10px] font-medium leading-tight ${KIND_STYLES[identity.kind]}`}
     >
-      {identity.label}
+      {identity.plan && <span className="flex-shrink-0 font-semibold">{planLabel(identity.plan)}</span>}
+      {identity.plan && <span aria-hidden="true" className="flex-shrink-0 opacity-50">·</span>}
+      <span className="min-w-0 truncate">{shortIdentityLabel(identity.label)}</span>
     </span>
   );
 }

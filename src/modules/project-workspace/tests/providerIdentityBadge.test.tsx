@@ -24,10 +24,11 @@ beforeEach(() => {
 });
 
 test('a team login shows the organization with the email and plan as its tooltip', async () => {
-  identity.mockReturnValue(answer({ provider: 'claude', kind: 'team', label: 'FHO-FUAV', detail: 'a@corp.com · team' }));
+  identity.mockReturnValue(answer({ provider: 'claude', kind: 'team', label: 'FHO-FUAV', plan: 'team', detail: 'a@corp.com · team' }));
   render(<ProviderIdentityBadge provider="claude" projectPath={nextFolder()} />);
 
-  const badge = await screen.findByText('FHO-FUAV');
+  const badge = (await screen.findByText('FHO-FUAV')).closest('[data-identity-kind]')!;
+  assert.ok(badge.textContent?.includes('Team'));
   assert.equal(badge.getAttribute('data-identity-kind'), 'team');
   assert.equal(badge.getAttribute('title'), 'FHO-FUAV · a@corp.com · team');
 });
@@ -36,7 +37,7 @@ test('a proxy shows its host', async () => {
   identity.mockReturnValue(answer({ provider: 'claude', kind: 'gateway', label: 'ihca.fpt-iov.com' }));
   render(<ProviderIdentityBadge provider="claude" projectPath={nextFolder()} />);
 
-  assert.equal((await screen.findByText('ihca.fpt-iov.com')).getAttribute('data-identity-kind'), 'gateway');
+  assert.equal((await screen.findByText('ihca.fpt-iov.com')).closest('[data-identity-kind]')?.getAttribute('data-identity-kind'), 'gateway');
 });
 
 test('nothing is shown for an unknown account or a failed request', async () => {
@@ -53,13 +54,22 @@ test('nothing is shown for an unknown account or a failed request', async () => 
 });
 
 test('a folder already answered is not asked again', async () => {
-  identity.mockReturnValue(answer({ provider: 'claude', kind: 'personal', label: 'me@example.com' }));
+  identity.mockReturnValue(answer({ provider: 'claude', kind: 'personal', label: 'me@example.com', plan: 'max' }));
   const path = nextFolder();
   const first = render(<ProviderIdentityBadge provider="claude" projectPath={path} />);
-  await screen.findByText('me@example.com');
+  await screen.findByText('me');
   first.unmount();
 
   render(<ProviderIdentityBadge provider="claude" projectPath={path} />);
-  await screen.findByText('me@example.com');
+  await screen.findByText('me');
   assert.equal(identity.mock.calls.length, 1);
+});
+
+test('a personal login shows the plan and only the part of the email before the @', async () => {
+  identity.mockReturnValue(answer({ provider: 'claude', kind: 'personal', label: 'me@example.com', plan: 'max' }));
+  render(<ProviderIdentityBadge provider="claude" projectPath={nextFolder()} />);
+
+  const badge = (await screen.findByText('me')).closest('[data-identity-kind]')!;
+  assert.equal(badge.textContent, 'Max·me');
+  assert.ok(badge.getAttribute('title')?.includes('me@example.com'));
 });
