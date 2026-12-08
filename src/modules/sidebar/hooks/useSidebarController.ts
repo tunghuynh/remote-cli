@@ -17,6 +17,7 @@ import {
   readLegacyStarredProjectIds,
   readProjectSortOrder,
 } from '@/modules/sidebar/utils/sidebarStoredPreferences';
+import { subscribeSessionMeta } from '@/shared/session-meta';
 import { collectProviderConversations, filterConversationSearch, type ConversationProviderFilter } from '@/modules/sidebar/utils/providerFilter';
 
 const EXPANDED_PROJECTS_STORAGE_KEY = 'remotecli-expanded-projects';
@@ -168,6 +169,7 @@ export function useSidebarController({
   const sessionIdsBeingDeletedRef = useRef<Set<string>>(new Set());
   const [showVersionModal, setShowVersionModal] = useState(false);
   const [providerFilter, setProviderFilter] = useState<ConversationProviderFilter>('all');
+  const [tagFilter, setTagFilter] = useState<string | null>(null);
   const [searchMode, setSearchMode] = useState<SidebarSearchMode>(initialSearchMode);
   const [conversationResults, setConversationResults] = useState<ConversationSearchResults | null>(null);
   const [isSearching, setIsSearching] = useState(false);
@@ -463,6 +465,39 @@ export function useSidebarController({
     });
     return changed ? next : recentConversations;
   }, [projects, recentConversations]);
+
+  // A saved colour/tags/note is announced on the window, not broadcast by the server.
+  useEffect(() => subscribeSessionMeta(({ sessionId, meta }) => {
+    setRecentConversations((previous) => previous.map((conversation) => (
+      conversation.sessionId === sessionId ? { ...conversation, ...meta } : conversation
+    )));
+  }), []);
+
+  const conversationTags = useMemo(() => {
+    const seen = new Map<string, string>();
+    for (const conversation of recentConversationsWithCurrentTitles) {
+      for (const tag of conversation.tags ?? []) {
+        if (!seen.has(tag.toLowerCase())) seen.set(tag.toLowerCase(), tag);
+      }
+    }
+    return [...seen.values()].sort((a, b) => a.localeCompare(b));
+  }, [recentConversationsWithCurrentTitles]);
+
+  const visibleConversations = useMemo(() => {
+    if (!tagFilter) return recentConversationsWithCurrentTitles;
+    const wanted = tagFilter.toLowerCase();
+    return recentConversationsWithCurrentTitles.filter((conversation) => (
+      (conversation.tags ?? []).some((tag) => tag.toLowerCase() === wanted)
+    ));
+  }, [recentConversationsWithCurrentTitles, tagFilter]);
+
+  // A tag that no loaded conversation carries any more (removed, or filtered
+  // away by the provider) would leave an empty list with no chip to clear it.
+  useEffect(() => {
+    if (tagFilter && !conversationTags.some((tag) => tag.toLowerCase() === tagFilter.toLowerCase())) {
+      setTagFilter(null);
+    }
+  }, [conversationTags, tagFilter]);
 
   useEffect(() => {
     if (searchMode !== 'archived') {
@@ -1361,7 +1396,10 @@ export function useSidebarController({
     archivedSessions: filteredArchivedSessions,
     archivedSessionsCount: archivedProjects.length + archivedSessions.length,
     isArchivedSessionsLoading,
-    recentConversations: recentConversationsWithCurrentTitles,
+    recentConversations: visibleConversations,
+    conversationTags,
+    tagFilter,
+    setTagFilter,
     recentConversationsTotal,
     recentConversationsHasMore,
     isRecentConversationsLoading,

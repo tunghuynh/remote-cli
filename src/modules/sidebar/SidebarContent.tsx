@@ -11,6 +11,7 @@ import SidebarHeader from '@/modules/sidebar/SidebarHeader';
 import SidebarProjectList from '@/modules/sidebar/SidebarProjectList';
 import SidebarRecentConversations from '@/modules/sidebar/SidebarRecentConversations';
 import { SidebarProviderFilter } from '@/modules/sidebar/SidebarProviderFilter';
+import SidebarTagFilter from '@/modules/sidebar/SidebarTagFilter';
 import type { ConversationProviderFilter } from '@/modules/sidebar/utils/providerFilter';
 
 function HighlightedSnippet({ snippet, highlights }: { snippet: string; highlights: { start: number; end: number }[] }) {
@@ -107,6 +108,9 @@ type SidebarContentProps = {
   onSearchModeChange: (mode: SidebarSearchMode) => void;
   providerFilter?: ConversationProviderFilter;
   onProviderFilterChange?: (value: ConversationProviderFilter) => void;
+  conversationTags?: string[];
+  tagFilter?: string | null;
+  onTagFilterChange?: (tag: string | null) => void;
   conversationResults: ConversationSearchResults | null;
   isSearching: boolean;
   searchProgress: SearchProgress | null;
@@ -158,6 +162,9 @@ export default function SidebarContent({
   onSearchModeChange,
   providerFilter = 'all',
   onProviderFilterChange = () => {},
+  conversationTags = [],
+  tagFilter = null,
+  onTagFilterChange = () => {},
   conversationResults,
   isSearching,
   searchProgress,
@@ -225,7 +232,10 @@ export default function SidebarContent({
       />
 
       {searchMode === 'conversations' && (
-        <SidebarProviderFilter value={providerFilter} onChange={onProviderFilterChange} t={t} />
+        <>
+          <SidebarProviderFilter value={providerFilter} onChange={onProviderFilterChange} t={t} />
+          <SidebarTagFilter tags={conversationTags} value={tagFilter} onChange={onTagFilterChange} />
+        </>
       )}
       <ScrollArea className="flex-1 overflow-y-auto overscroll-contain md:px-1.5 md:py-2">
         {showConversationSearch ? (

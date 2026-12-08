@@ -10,6 +10,7 @@ import type { ServerEvent,
   ProjectSession,IsSessionProcessing } from '@/shared/types';
 import { mergeProjectSelectionMetadata } from '@/modules/project-workspace/utils/projectSelectionMetadata';
 import { readSelectedProvider } from '@/shared/selectedProvider';
+import { subscribeSessionMeta, type SessionMeta } from '@/shared/session-meta';
 import { isTargetMode, onLinkEvent, onTabTokenChange } from '@/shared/transport/target-context';
 
 type UseProjectsStateArgs = {
@@ -359,6 +360,18 @@ const renameSessionInProject = (project: Project, sessionIdToRename: string, sum
 
   const nextSessions = [...sessions];
   nextSessions[existingIndex] = { ...sessions[existingIndex], summary };
+  return { ...project, sessions: nextSessions };
+};
+
+// Writes a saved colour/tags/note onto the matching sidebar row; same project when it has no such row.
+const applySessionMetaInProject = (project: Project, sessionIdToUpdate: string, meta: SessionMeta): Project => {
+  const sessions = project.sessions ?? [];
+  const index = sessions.findIndex((session) => session.id === sessionIdToUpdate);
+  if (index < 0) {
+    return project;
+  }
+  const nextSessions = [...sessions];
+  nextSessions[index] = { ...sessions[index], ...meta };
   return { ...project, sessions: nextSessions };
 };
 
@@ -1240,6 +1253,13 @@ export function useProjectsState({
       console.error('Error refreshing sidebar:', error);
     }
   }, [projects, selectedProject, selectedSession]);
+
+  // A saved colour/tags/note reaches here as a window event, not a server
+  // broadcast: a broadcast would reload the open transcript.
+  useEffect(() => subscribeSessionMeta(({ sessionId: updatedId, meta }) => {
+    setProjects((previousProjects) => previousProjects.map((project) => applySessionMetaInProject(project, updatedId, meta)));
+    setSelectedSession((previousSession) => (previousSession?.id === updatedId ? { ...previousSession, ...meta } : previousSession));
+  }), []);
 
   /**
    * Persists a new title for one session and writes it onto both local copies

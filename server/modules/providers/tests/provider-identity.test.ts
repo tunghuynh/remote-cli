@@ -17,7 +17,7 @@ test('a team login shows the organization and a personal login the email, never 
     orgName: 'FHO-FUAV',
     subscriptionType: 'team',
   });
-  assert.deepEqual(team, { provider: 'claude', kind: 'team', label: 'FHO-FUAV', detail: 'a@corp.com · team' });
+  assert.deepEqual(team, { provider: 'claude', kind: 'team', label: 'FHO-FUAV', plan: 'team', detail: 'a@corp.com · team' });
 
   const personal = mapClaudeAuthStatus({
     authMethod: 'claude.ai',
@@ -25,7 +25,7 @@ test('a team login shows the organization and a personal login the email, never 
     orgName: "me@example.com's Organization",
     subscriptionType: 'pro',
   });
-  assert.deepEqual(personal, { provider: 'claude', kind: 'personal', label: 'me@example.com', detail: 'pro' });
+  assert.deepEqual(personal, { provider: 'claude', kind: 'personal', label: 'me@example.com', plan: 'pro', detail: 'pro' });
 });
 
 test('an auth token with a base URL is a gateway named by its host, without one it is a plain token', () => {

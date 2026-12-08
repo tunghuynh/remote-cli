@@ -5,9 +5,10 @@ import { projectsDb, sessionsDb } from '@/modules/database/index.js';
 import { sessionSynchronizerService } from '@/modules/providers/index.js';
 import { WS_OPEN_STATE, connectedClients } from '@/modules/websocket/index.js';
 import type { RealtimeClientConnection } from '@/shared/types.js';
+import { readSessionMeta, type SessionMeta } from '@/shared/session-meta.js';
 import { AppError } from '@/shared/utils.js';
 
-type SessionSummary = {
+type SessionSummary = SessionMeta & {
   id: string;
   provider: string;
   summary: string;
@@ -21,6 +22,9 @@ type SessionRepositoryRow = {
   custom_name?: string | null;
   updated_at?: string | null;
   created_at?: string | null;
+  color?: string | null;
+  tags?: string | null;
+  note?: string | null;
 };
 
 export type ProjectListItem = {
@@ -124,6 +128,7 @@ function mapSessionRowToSummary(row: SessionRepositoryRow): SessionSummary {
     summary: row.custom_name || '',
     messageCount: 0,
     lastActivity: row.updated_at ?? row.created_at ?? new Date().toISOString(),
+    ...readSessionMeta(row),
   };
 }
 

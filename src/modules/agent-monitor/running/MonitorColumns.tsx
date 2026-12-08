@@ -20,13 +20,15 @@ type MonitorColumnsProps = {
  */
 export function MonitorColumns({ tier, fill, main, rail }: MonitorColumnsProps) {
   if (tier === 'wide') {
+    // The least height covers the graph card (title, padding and the graph's own 320 px). Without it the activity log
+    // below squeezes the row under that, and the graph frame spills out over the log.
     return (
       <div
-        className={`grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-3 ${fill ? 'min-h-0 flex-1' : 'items-start'}`}
+        className={`grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-3 ${fill ? 'min-h-[400px] flex-1' : 'items-start'}`}
         data-testid="monitor-columns"
         data-layout="side-by-side"
       >
-        <div className={`flex min-w-0 flex-col ${fill ? 'min-h-0' : ''}`}>{main}</div>
+        <div className="flex min-w-0 flex-col">{main}</div>
         <div className={`min-w-0 overflow-y-auto ${fill ? 'min-h-0' : 'max-h-[min(70vh,720px)]'}`}>{rail}</div>
       </div>
     );

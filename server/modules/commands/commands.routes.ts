@@ -355,6 +355,7 @@ Custom commands can be created in:
           : {}),
         provider,
         model,
+        usage: dependencies.usage?.get(provider, context?.projectPath),
       },
     };
   },
@@ -388,8 +389,6 @@ Custom commands can be created in:
     const memoryUsage = process.memoryUsage();
     const identity = await dependencies.identity?.getIdentity(statusProvider, context?.projectPath);
 
-    const usage = dependencies.usage?.get(statusProvider, context?.projectPath);
-
     return {
       type: "builtin",
       action: "status",
@@ -401,7 +400,6 @@ Custom commands can be created in:
         model,
         provider: statusProvider,
         identity,
-        usage,
         nodeVersion: process.version,
         platform: process.platform,
         pid: process.pid,

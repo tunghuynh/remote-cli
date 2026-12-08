@@ -94,6 +94,9 @@ function Sidebar({
     setSearchMode,
     providerFilter,
     setProviderFilter,
+    conversationTags,
+    tagFilter,
+    setTagFilter,
     conversationResults,
     isSearching,
     searchProgress,
@@ -322,6 +325,9 @@ function Sidebar({
             }}
             providerFilter={providerFilter}
             onProviderFilterChange={setProviderFilter}
+            conversationTags={conversationTags}
+            tagFilter={tagFilter}
+            onTagFilterChange={setTagFilter}
             conversationResults={conversationResults}
             isSearching={isSearching}
             searchProgress={searchProgress}

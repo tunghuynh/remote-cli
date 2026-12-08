@@ -7,6 +7,8 @@ import { cn } from '@/shared/utils';
 import type { ProjectSession, RecentConversationListItem, SessionRowActions } from '@/shared/types';
 import { formatCompactAge, PROVIDER_LABELS } from '@/modules/sidebar/utils/sidebarProjectFormatting';
 import SessionOptions from '@/modules/sidebar/SessionOptions';
+import SessionMetaBadges from '@/shared/ui/SessionMetaBadges';
+import { SESSION_COLOR_STRIPE, readSessionMeta } from '@/shared/session-meta';
 
 type SidebarRecentConversationsProps = {
   conversations: RecentConversationListItem[];
@@ -152,6 +154,7 @@ export default function SidebarRecentConversations({
                   isSelected
                     ? 'bg-primary/10 text-foreground'
                     : 'text-foreground hover:bg-accent/60',
+                  readSessionMeta(conversation).color && SESSION_COLOR_STRIPE[readSessionMeta(conversation).color as keyof typeof SESSION_COLOR_STRIPE],
                 )}
               >
                 <span className={cn(
@@ -162,8 +165,11 @@ export default function SidebarRecentConversations({
                 </span>
 
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[13px] font-normal leading-4">
-                    {conversation.sessionTitle}
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <span className="block min-w-0 truncate text-[13px] font-normal leading-4">
+                      {conversation.sessionTitle}
+                    </span>
+                    <SessionMetaBadges meta={readSessionMeta(conversation)} className="flex-shrink-0" />
                   </span>
                   <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[10px] leading-3 text-muted-foreground">
                     <span className="shrink-0">{t('providerFilter.provider', { provider: PROVIDER_LABELS[conversation.provider] })}</span>
@@ -207,6 +213,7 @@ export default function SidebarRecentConversations({
                 sessionName={conversation.sessionTitle}
                 provider={conversation.provider}
                 projectId={conversation.projectId}
+                meta={readSessionMeta(conversation)}
                 isProcessing={isProcessing}
                 isEditing={sessionRename !== null}
                 renameDraft={sessionRename?.draft ?? ''}

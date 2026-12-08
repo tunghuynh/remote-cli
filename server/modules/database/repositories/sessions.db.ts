@@ -16,6 +16,12 @@ type SessionRow = {
   effort: string | null;
   /** The app session this one was branched from; NULL unless it is a fork. */
   forked_from_session_id: string | null;
+  /** Colour name the user marked the conversation with; NULL when unset. */
+  color: string | null;
+  /** JSON array of the user's tags; NULL when none. */
+  tags: string | null;
+  /** The user's note on the conversation; NULL when none. */
+  note: string | null;
   isArchived: number;
   created_at: string;
   updated_at: string;
@@ -27,7 +33,7 @@ type RecentSessionsPage = {
 };
 
 const SESSION_ROW_COLUMNS =
-  'session_id, provider, provider_session_id, project_path, jsonl_path, custom_name, model, effort, forked_from_session_id, isArchived, created_at, updated_at';
+  'session_id, provider, provider_session_id, project_path, jsonl_path, custom_name, model, effort, forked_from_session_id, color, tags, note, isArchived, created_at, updated_at';
 
 const SQLITE_UTC_TIMESTAMP_REGEX = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/;
 
@@ -527,6 +533,15 @@ export const sessionsDb = {
        SET custom_name = ?
        WHERE session_id = ?`
     ).run(customName, sessionId);
+  },
+
+  updateSessionMeta(sessionId: string, meta: { color: string | null; tags: string[]; note: string }): void {
+    const db = getConnection();
+    db.prepare(
+      `UPDATE sessions
+       SET color = ?, tags = ?, note = ?
+       WHERE session_id = ?`
+    ).run(meta.color, meta.tags.length > 0 ? JSON.stringify(meta.tags) : null, meta.note || null, sessionId);
   },
 
   getSessionById(sessionId: string): SessionRow | null {

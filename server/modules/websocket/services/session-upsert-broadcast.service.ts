@@ -3,6 +3,7 @@ import path from 'node:path';
 import { projectsDb, sessionsDb } from '@/modules/database/index.js';
 import { generateDisplayName } from '@/modules/projects/index.js';
 import { connectedClients, WS_OPEN_STATE } from '@/modules/websocket/services/websocket-state.service.js';
+import { readSessionMeta } from '@/shared/session-meta.js';
 import type { SessionUpsertedEvent } from '@/shared/types.js';
 
 /**
@@ -49,6 +50,7 @@ async function buildSessionUpsertedEvent(
       summary: row.custom_name || '',
       messageCount: 0,
       lastActivity: row.updated_at ?? row.created_at ?? new Date().toISOString(),
+      ...readSessionMeta(row),
     },
     project: project
       ? {

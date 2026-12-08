@@ -359,6 +359,8 @@ export const api = {
     post(`/api/providers/sessions/${encodeURIComponent(sessionId)}/fork`, body),
   renameSession: (sessionId: string, summary: string) =>
     put(`/api/providers/sessions/${sessionId}`, { summary }),
+  updateSessionMeta: (sessionId: string, meta: { color: string | null; tags: string[]; note: string }) =>
+    put(`/api/providers/sessions/${encodeURIComponent(sessionId)}/meta`, meta),
   // What one agent of a workflow run did, read from its transcript on demand
   // when its row in the workflow card is opened.
   workflowAgentActivity: (sessionId: string, runId: string, agentId: string) =>
@@ -504,6 +506,8 @@ export const api = {
       get(`/api/providers/${encodeURIComponent(provider)}/cli`),
     updateCli: (provider: string) =>
       post(`/api/providers/${encodeURIComponent(provider)}/cli/update`),
+    usage: (provider: string, projectPath: string) =>
+      get(`/api/providers/${encodeURIComponent(provider)}/usage?path=${encodeURIComponent(projectPath)}`),
     identity: (provider: string, projectPath: string) =>
       get(`/api/providers/${encodeURIComponent(provider)}/identity?path=${encodeURIComponent(projectPath)}`),
     claudeSettingsPermissions: () => get('/api/providers/claude/settings-permissions'),

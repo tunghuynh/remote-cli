@@ -47,9 +47,9 @@ export function mapClaudeAuthStatus(status: ClaudeAuthStatusJson, baseUrlHost?: 
     case 'claude.ai': {
       const org = readOptionalString(status.orgName);
       if (plan && TEAM_PLANS.has(plan) && org) {
-        return { provider: 'claude', kind: 'team', label: org, detail: joinDetail(email, plan) };
+        return { provider: 'claude', kind: 'team', label: org, plan, detail: joinDetail(email, plan) };
       }
-      return { provider: 'claude', kind: 'personal', label: email ?? 'Claude login', detail: plan };
+      return { provider: 'claude', kind: 'personal', label: email ?? 'Claude login', plan, detail: plan };
     }
     case 'oauth_token':
       if (baseUrlHost) {

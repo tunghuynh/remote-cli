@@ -26,7 +26,8 @@ export const DynamicPinnedUserMessage = memo(({
   const isMobile = propIsMobile ?? device.isMobile;
 
   const [isExpanded, setIsExpanded] = useState(false);
-  const [isCircleCollapsed, setIsCircleCollapsed] = useState(false);
+  // On a phone the pinned prompt starts as the small bubble so it does not cover the transcript.
+  const [isCircleCollapsed, setIsCircleCollapsed] = useState(true);
 
   if (!message || message.type !== 'user') {
     return null;
@@ -46,7 +47,6 @@ export const DynamicPinnedUserMessage = memo(({
           aria-label="Pinned user message"
           className="pointer-events-none sticky top-2 z-20 flex items-center justify-end gap-2 px-3"
         >
-          {actions && <div className="pointer-events-auto">{actions}</div>}
           <button
             type="button"
             onClick={() => setIsCircleCollapsed(false)}

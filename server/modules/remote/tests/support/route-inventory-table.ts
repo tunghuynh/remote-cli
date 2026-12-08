@@ -41,7 +41,7 @@ export const ROUTE_MODULES: readonly RouteModule[] = [
   { prefix: '/api/agent-monitor', file: 'modules/agent-monitor/agent-monitor.routes.ts', mountedAs: 'agentMonitorRoutes', registrations: 3 },
   { prefix: '/api/browser-use-mcp', file: 'modules/browser-use/browser-use-mcp.routes.ts', mountedAs: 'browserUseMcpRoutes', registrations: 1 },
   { prefix: '/api/browser-use', file: 'modules/browser-use/browser-use.routes.ts', mountedAs: 'browserUseRoutes', registrations: 8 },
-  { prefix: '/api/providers', file: 'modules/providers/provider.routes.ts', mountedAs: 'providerRoutes', registrations: 36 },
+  { prefix: '/api/providers', file: 'modules/providers/provider.routes.ts', mountedAs: 'providerRoutes', registrations: 38 },
   { prefix: '/api/scheduled-messages', file: 'modules/scheduled-messages/scheduled-messages.routes.ts', mountedAs: 'scheduledMessagesRoutes', registrations: 3 },
   { prefix: '/api/agent', file: 'modules/agent/agent.routes.ts', mountedAs: 'agentRoutes', registrations: 1 },
   { prefix: '/api/voice', file: 'modules/voice/voice.routes.ts', mountedAs: 'voiceRoutes', registrations: 3 },
@@ -93,7 +93,7 @@ export function mountMismatches(indexSource: string, modules: readonly RouteModu
 }
 
 /** Rows (method x path) the whole inventory expands to (allow + deny). Pinned: a different number is a route change to review. */
-export const EXPECTED_INVENTORY_ROWS = 243;
+export const EXPECTED_INVENTORY_ROWS = 245;
 
 /** The literal-path registrations of `server/index.ts` that are not router mounts (everything else must be in ROUTE_MODULES). */
 export const INDEX_OTHER_LITERALS: ReadonlyArray<{ call: string; note: string }> = [
