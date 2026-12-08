@@ -796,6 +796,7 @@ export const api = {
 
   system: {
     update: () => post('/api/system/update'),
+    restart: () => post('/api/system/restart'),
     version: (force = false) => get(`/api/system/version${force ? '?force=true' : ''}`),
   },
 

@@ -13,6 +13,7 @@ import { BRAND, BRAND_WORDMARK_FONT_FAMILY } from '@/shared/constants';
 import { useVersionCheck } from '@/shared/hooks/useVersionCheck';
 import { api } from '@/shared/api';
 import RemoteCliLogo from '@/shared/ui/RemoteCliLogo';
+import { RestartServerButton } from '@/shared/ui/RestartServerButton';
 
 function GitHubIcon({ className }: { className?: string }) {
   return (
@@ -31,6 +32,7 @@ export default function AboutTab() {
     currentVersion,
     releaseInfo,
     selfUpdateDisabled,
+    restartSupported,
     isChecking,
     checkError,
     checkForUpdates,
@@ -59,7 +61,7 @@ export default function AboutTab() {
       if (data.success || response.ok) {
         setUpdateStatus({
           success: true,
-          message: data.message || 'Cập nhật thành công! Vui lòng khởi động lại server.',
+          message: restartSupported ? 'Cập nhật thành công!' : data.message || 'Cập nhật thành công! Vui lòng khởi động lại server.',
         });
       } else {
         setUpdateStatus({
@@ -188,7 +190,18 @@ export default function AboutTab() {
             }`}
           >
             {updateStatus.success ? (
-              <p className="font-medium">✅ {updateStatus.message}</p>
+              <div className="space-y-2">
+                <p className="font-medium">✅ {updateStatus.message}</p>
+                {restartSupported && (
+                  <RestartServerButton
+                    label="Khởi động lại"
+                    busyLabel="Đang khởi động lại…"
+                    failedLabel="Khởi động lại thất bại"
+                    hint="Các phiên đang chạy sẽ bị ngắt khi khởi động lại."
+                    className="inline-flex items-center gap-2 rounded-md bg-green-600 px-3 py-1.5 text-xs font-semibold text-white shadow transition-colors hover:bg-green-700 disabled:opacity-50"
+                  />
+                )}
+              </div>
             ) : (
               <p className="font-medium">❌ {updateStatus.error}</p>
             )}

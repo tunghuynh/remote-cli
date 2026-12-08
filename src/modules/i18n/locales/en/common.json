@@ -263,7 +263,8 @@
       "later": "Later",
       "copyCommand": "Copy Command",
       "updateNow": "Update Now",
-      "updating": "Updating..."
+      "updating": "Updating...",
+      "restart": "Restart now"
     },
     "ariaLabels": {
       "closeModal": "Close version upgrade modal",
@@ -280,7 +281,10 @@
     "unknownError": "Unknown error",
     "refreshNow": "Refreshing the window now...",
     "refreshIn_one": "This will refresh the window in {{count}} second. If the update doesn't apply, RESTART the environment.",
-    "refreshIn_other": "This will refresh the window in {{count}} seconds. If the update doesn't apply, RESTART the environment."
+    "refreshIn_other": "This will refresh the window in {{count}} seconds. If the update doesn't apply, RESTART the environment.",
+    "restarting": "Restarting… the page reloads when the server is back.",
+    "restartFailed": "Restart failed",
+    "restartHint": "Running sessions are interrupted by the restart."
   },
   "commandPalette": {
     "title": "Command palette",

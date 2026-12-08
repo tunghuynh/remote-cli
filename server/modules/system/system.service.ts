@@ -17,6 +17,10 @@ export type SystemUpdateDependencies = {
   isPlatform: boolean;
   /** True when the host operator owns updates (for example a container image rebuilt by the deploy script). */
   selfUpdateDisabled?: boolean;
+  /** True when a supervisor (systemd Restart=always, a container restart policy) starts the server again after it exits. */
+  restartSupported?: boolean;
+  /** Asks the process to shut down gracefully so the supervisor can start it again. */
+  scheduleRestart?(): void;
   packageName?: string;
   currentVersion?: string;
   environment: NodeJS.ProcessEnv;
@@ -136,6 +140,24 @@ export function createSystemUpdateService(dependencies: SystemUpdateDependencies
           updateAvailable: false,
         };
       }
+    },
+
+    /** Restarts the server through its supervisor; refused when nothing would start it again. */
+    restartServer() {
+      if (!dependencies.restartSupported || !dependencies.scheduleRestart) {
+        return {
+          success: false as const,
+          code: 'restart-unsupported' as const,
+          error:
+            'Restart is not available: no supervisor restarts this server. Set REMOTECLI_SUPERVISED=1 only when systemd (Restart=always) or a container restart policy starts it again.',
+        };
+      }
+      dependencies.logInfo('Restart requested from the UI');
+      dependencies.scheduleRestart();
+      return {
+        success: true as const,
+        message: 'Restarting. The page reloads when the server is back.',
+      };
     },
 
     /** Selects and executes the correct update workflow for this installation. */
