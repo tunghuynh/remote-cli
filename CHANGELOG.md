@@ -3,6 +3,35 @@
 All notable changes to RemoteCLI will be documented in this file.
 
 
+## [1.3.3](https://github.com/tunghuynh/remote-cli/compare/v1.3.3-beta...v1.3.3) (2026-12-03)
+
+### New Features
+
+* **notifications:** push shows project name and opens the tapped session, with an app icon badge ([057f21b](https://github.com/tunghuynh/remote-cli/commit/057f21b2360d5a93a52a258d0c035da5013e2cd8))
+* **status:** show rate-limit windows of the project's account in /status ([032be17](https://github.com/tunghuynh/remote-cli/commit/032be175c7a8820d7f79eee1d54731d8c8adf699))
+
+### Bug Fixes
+
+* **chat:** show the floating prompt with a quoted-message icon instead of a pin ([da3ff4c](https://github.com/tunghuynh/remote-cli/commit/da3ff4c26b808de57b57c0e61468b4c52ea08078))
+* **chat:** stop the Enter label covering the answer field of a question ([fd956f8](https://github.com/tunghuynh/remote-cli/commit/fd956f8873037459d609eeb137d7d1bcff49e4d9))
+* **notifications:** do not lose a tap that arrives while the app is still loading ([d574ba5](https://github.com/tunghuynh/remote-cli/commit/d574ba5e2d902cf549eafb574ba858c6c63f59cf))
+* **notifications:** harden tap handling and keep the route inventory count in step ([4dbe732](https://github.com/tunghuynh/remote-cli/commit/4dbe7325c436c9b3c68bd3a2a75f03efac47e4b8))
+* **process-control:** do not protect the server's own chat from a Claude session above the server ([18f2f2c](https://github.com/tunghuynh/remote-cli/commit/18f2f2c454c627a4ce5bb85040acc45d167304c9))
+* **search:** fall back to rg on PATH and explain a missing ripgrep ([17de33f](https://github.com/tunghuynh/remote-cli/commit/17de33f1a4a5d38d0b0c0b07554a390a304e624a))
+* **status:** scroll the status dialog and use compact cards on mobile ([06900b2](https://github.com/tunghuynh/remote-cli/commit/06900b2af17a6ebf5868e2b2f8120ef8c2998875))
+
+### Refactoring
+
+* **notifications:** move the orchestrator to TypeScript and follow the module standards ([a1f6992](https://github.com/tunghuynh/remote-cli/commit/a1f6992415db8979b518565a60d171603028926c))
+
+### Maintenance
+
+* **lint:** make npm run lint pass ([e0f54d1](https://github.com/tunghuynh/remote-cli/commit/e0f54d1559d935910267ac5101de07236e3a7b82))
+
+### Tests
+
+* **providers:** keep the Claude runtime hold tests independent of the sessions on the machine ([3e4e69e](https://github.com/tunghuynh/remote-cli/commit/3e4e69ee5f5ff1ad5ef4d24987ac1cd1293f60f8))
+
 ## [1.3.3-beta](https://github.com/tunghuynh/remote-cli/compare/v1.3.2...v1.3.3-beta) (2026-12-01)
 
 ### New Features

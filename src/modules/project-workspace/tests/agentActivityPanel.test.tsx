@@ -6,10 +6,11 @@ import type { RunningActivityContext } from '@/modules/agent-monitor';
 import type { SessionStore } from '@/modules/chat';
 import type { ChatMessage, Project, ProjectSession } from '@/shared/types';
 import { AgentActivityPanel } from '@/modules/project-workspace/agents/AgentActivityPanel';
+import type * as ChatModule from '@/modules/chat';
 
 // The store hands out normalized rows; this test feeds chat messages straight through (as a new array, like the real conversion).
 vi.mock('@/modules/chat', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/modules/chat')>()),
+  ...(await importOriginal<typeof ChatModule>()),
   normalizedToChatMessages: (rows: unknown[]) => [...rows],
 }));
 

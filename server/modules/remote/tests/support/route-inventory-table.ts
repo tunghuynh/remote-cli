@@ -34,7 +34,7 @@ export const ROUTE_MODULES: readonly RouteModule[] = [
   { prefix: '/api/commands', file: 'modules/commands/commands.routes.ts', mountedAs: 'commandsRoutes', registrations: 2 },
   { prefix: '/api/settings', file: 'modules/settings/settings.routes.ts', mountedAs: 'settingsRoutes', registrations: 13 },
   { prefix: '/api/system', file: 'modules/system/system.routes.ts', mountedAs: 'systemRoutes', registrations: 2 },
-  { prefix: '/api/notifications', file: 'modules/notifications/notifications.routes.ts', mountedAs: 'notificationRoutes', registrations: 4 },
+  { prefix: '/api/notifications', file: 'modules/notifications/notifications.routes.ts', mountedAs: 'notificationRoutes', registrations: 5 },
   { prefix: '/api/user', file: 'modules/user/user.routes.ts', mountedAs: 'userRoutes', registrations: 11 },
   { prefix: '/api/plugins', file: 'modules/plugins/plugins.routes.ts', mountedAs: 'pluginsRoutes', registrations: 8 },
   { prefix: '/api/agent-profiles', file: 'modules/agent-profiles/agent-profiles.routes.ts', mountedAs: 'agentProfilesRoutes', registrations: 30 },

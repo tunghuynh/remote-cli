@@ -1,4 +1,6 @@
 export { default as ChatInterface } from '@/modules/chat/ChatInterface';
+// Used by the settings module's Models tab to show the same model library the /model command opens.
+export { default as ModelLibraryPanel } from '@/modules/chat/modals/ModelLibraryPanel';
 export { getClaudeSettings } from '@/modules/chat/utils/chatStorage';
 export { useSessionStore } from '@/modules/chat/hooks/useSessionStore';
 export type { SessionStore } from '@/modules/chat/hooks/useSessionStore';
