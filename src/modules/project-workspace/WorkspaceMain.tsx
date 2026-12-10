@@ -1,7 +1,12 @@
 import React, { useCallback, useEffect, type Dispatch, type SetStateAction, useState } from 'react';
 
 import { RunningMonitorPane, useRunningMainPane } from '@/modules/agent-monitor';
-import { ChatInterface, useSessionStore } from '@/modules/chat';
+import {
+  ChatInterface,
+  RealtimeIngestionContext,
+  useRealtimeIngestion,
+  useSessionStore,
+} from '@/modules/chat';
 import { FileTree } from '@/modules/file-tree';
 import { StandaloneShell } from '@/modules/standalone-shell';
 import { GitPanel } from '@/modules/git-panel';
@@ -11,6 +16,8 @@ import { usePaletteOpsRegister } from '@/modules/command-palette';
 import { TaskMasterPanel, useTaskMasterProjectSync, useTasksSettings } from '@/modules/task-master';
 import type { AppTab, DirectoryRevealRequest, Project, ProjectSession, SessionEstablishedContext, SessionNavigationOptions, SettingsMainTab } from '@/shared/types';
 import { useUiPreferences } from '@/shared/context/UiPreferencesContext';
+import { useSessionProtectionActions } from '@/shared/context/SessionProtectionContext';
+import { useWebSocket } from '@/shared/context/WebSocketContext';
 import { useFileOpenResolver } from '@/modules/project-workspace/hooks/useFileOpenResolver';
 import { EditorSidebar, useEditorSidebar } from '@/modules/code-editor';
 import WorkspaceHeader from '@/modules/project-workspace/WorkspaceHeader';
@@ -68,6 +75,26 @@ function WorkspaceMain({
   const { tasksEnabled, isTaskMasterInstalled } = useTasksSettings();
   const browserUseEnabled = useBrowserUseEnabled();
   const sessionStore = useSessionStore();
+  // The one realtime ingestion core of the workspace: it stores every frame,
+  // buffers streams per session, plays sounds and tracks pending prompts once,
+  // however many chat views are mounted.
+  const { subscribe } = useWebSocket();
+  const {
+    markSessionProcessing,
+    markSessionIdle,
+    markSessionBackground,
+    getSessionActivity,
+  } = useSessionProtectionActions();
+  const ingestion = useRealtimeIngestion({
+    // Listens while a chat view is mounted, as the per-view listener did.
+    enabled: !isLoading && Boolean(selectedProject),
+    subscribe,
+    sessionStore,
+    onSessionProcessing: markSessionProcessing,
+    onSessionIdle: markSessionIdle,
+    onSessionBackground: markSessionBackground,
+    getSessionActivity,
+  });
   // While the sidebar's Running tab is on show, its overview (or the graph of the focused node) covers the route's own view.
   const runningPane = useRunningMainPane();
 
@@ -169,7 +196,7 @@ function WorkspaceMain({
   }
 
   return (
-    <>
+    <RealtimeIngestionContext.Provider value={ingestion}>
     {runningPaneView}
     {/* The workspace stays mounted behind the pane (hidden, not unmounted), so a chat keeps its state while the overview is up. */}
     <div className={`flex h-full flex-col ${runningPane ? 'hidden' : ''}`}>
@@ -278,7 +305,7 @@ function WorkspaceMain({
         />
       </div>
     </div>
-    </>
+    </RealtimeIngestionContext.Provider>
   );
 }
 

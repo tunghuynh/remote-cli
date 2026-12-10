@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef } from 'react';
+import React, { useCallback, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ArrowDownIcon } from 'lucide-react';
 
@@ -12,6 +12,7 @@ import { TranscriptSessionContext } from '@/modules/chat/context/TranscriptSessi
 import { api } from '@/shared/api';
 import type {
   ChatMessage,
+  PendingPermissionRequest,
   Project,
   ProjectSession,
   SessionEstablishedContext,
@@ -24,6 +25,11 @@ import { useChatSessionState } from '@/modules/chat/hooks/useChatSessionState';
 import { useChatRealtimeHandlers } from '@/modules/chat/hooks/useChatRealtimeHandlers';
 import { useChatComposerState } from '@/modules/chat/hooks/useChatComposerState';
 import { useSessionStore, type SessionStore } from '@/modules/chat/hooks/useSessionStore';
+import {
+  useIngestionPendingPermissions,
+  useRealtimeIngestion,
+} from '@/modules/chat/realtime/useRealtimeIngestion';
+import { useOptionalRealtimeIngestion } from '@/modules/chat/realtime/RealtimeIngestionContext';
 import {
   useProcessingSessions,
   useSessionProtectionActions,
@@ -88,23 +94,23 @@ function ChatInterface({
 
   const localSessionStore = useSessionStore();
   const sessionStore = injectedSessionStore || localSessionStore;
-  const streamTimerRef = useRef<number | null>(null);
-  const accumulatedStreamRef = useRef('');
-  // When each session's `chat.subscribe` was last sent; idle acks older than
-  // a later local request are discarded as stale.
-  const statusCheckSentAtRef = useRef(new Map<string, number>());
-  // Highest live `seq` observed per session. Written by the realtime handler
-  // on every sequenced frame, read whenever a `chat.subscribe` is sent so the
-  // server replays only the events this client actually missed.
-  const lastSeqRef = useRef(new Map<string, number>());
-
-  const resetStreamingState = useCallback(() => {
-    if (streamTimerRef.current) {
-      clearTimeout(streamTimerRef.current);
-      streamTimerRef.current = null;
-    }
-    accumulatedStreamRef.current = '';
-  }, []);
+  // The workspace mounts one ingestion core for every chat view. Rendered on
+  // its own (no workspace around it), this view runs a core of its own.
+  const workspaceIngestion = useOptionalRealtimeIngestion();
+  const localIngestion = useRealtimeIngestion({
+    enabled: !workspaceIngestion,
+    subscribe,
+    sessionStore,
+    onSessionProcessing,
+    onSessionIdle,
+    onSessionBackground,
+    getSessionActivity,
+  });
+  const ingestion = workspaceIngestion ?? localIngestion;
+  // When each session's `chat.subscribe` was last sent (stale idle-ack guard)
+  // and the highest live `seq` seen per session (sent as `lastSeq`). Both are
+  // kept by the core, which sees every frame.
+  const { statusCheckSentAtRef, lastSeqRef } = ingestion;
 
   const {
     provider,
@@ -116,8 +122,6 @@ function ChatInterface({
     currentProviderModel,
     currentProviderModelOptions,
     permissionMode,
-    pendingPermissionRequests,
-    setPendingPermissionRequests,
     availablePermissionModes,
     selectPermissionMode,
     cyclePermissionMode,
@@ -178,11 +182,20 @@ function ChatInterface({
     newSessionTrigger,
     processingSessions,
     onSessionIdle,
-    resetStreamingState,
     statusCheckSentAtRef,
     lastSeqRef,
     sessionStore,
   });
+
+  // Permission prompts are kept per session by the ingestion core; this view
+  // shows and answers those of its own session.
+  const viewSessionId = selectedSession?.id || currentSessionId || null;
+  const pendingPermissionRequests = useIngestionPendingPermissions(ingestion, viewSessionId);
+  const setPendingPermissionRequests = useCallback((
+    update: PendingPermissionRequest[] | ((previous: PendingPermissionRequest[]) => PendingPermissionRequest[]),
+  ) => {
+    ingestion.updatePendingPermissions(viewSessionId, update);
+  }, [ingestion, viewSessionId]);
 
   // Brand-new conversation: the composer allocated a stable session id via
   // the session gateway before the first send. Record it locally and put it
@@ -298,28 +311,16 @@ function ChatInterface({
         lastSeq: lastSeqRef.current.get(selectedSession.id) ?? 0,
       }],
     });
-  }, [isActive, requestLatestMessages, selectedProject, selectedSession, sendMessage]);
+  }, [isActive, lastSeqRef, requestLatestMessages, selectedProject, selectedSession, sendMessage, statusCheckSentAtRef]);
 
   useChatRealtimeHandlers({
+    ingestion,
     isActive,
-    subscribe,
-    provider,
     selectedSession,
     currentSessionId,
     setTokenBudget,
-    pendingPermissionRequests,
-    setPendingPermissionRequests,
-    streamTimerRef,
-    accumulatedStreamRef,
-    lastSeqRef,
-    statusCheckSentAtRef,
-    onSessionProcessing,
-    onSessionIdle,
-    onSessionBackground,
-    getSessionActivity,
     onWebSocketReconnect: handleWebSocketReconnect,
     requestLatestMessages,
-    sessionStore,
   });
 
   // Lets other modules (the quick settings Commands tab) hand text to the
@@ -362,12 +363,6 @@ function ChatInterface({
       document.removeEventListener('keydown', handleGlobalEscape, { capture: true });
     };
   }, [canAbortSession, handleAbortSession]);
-
-  useEffect(() => {
-    return () => {
-      resetStreamingState();
-    };
-  }, [resetStreamingState]);
 
   /**
    * Branches the conversation into a new session that ends at this message,

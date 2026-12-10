@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { api } from '@/shared/api';
-import type { PendingPermissionRequest, PermissionMode,
+import type { PermissionMode,
   ProjectSession,
   LLMProvider,
   Project,
@@ -12,7 +12,6 @@ import type { PendingPermissionRequest, PermissionMode,
 import { DEFAULT_EFFORT_VALUE } from '@/shared/constants';
 import { PROVIDER_MODELS_CHANGED_EVENT } from '@/shared/providerModelsChanged';
 import { readSelectedProvider, writeSelectedProvider } from '@/shared/selectedProvider';
-import { reportPendingCount } from '@/shared/transport/tab-channel';
 
 const FALLBACK_PROVIDER_EFFORT_VALUES: Partial<Record<LLMProvider, readonly string[]>> = {
   // Superset used only before the model catalog loads; `ultracode` belongs to the
@@ -128,13 +127,6 @@ const getSessionSelectionKey = (provider: LLMProvider, sessionId: string): strin
 
 export function useChatProviderState({ selectedSession, selectedProject: _selectedProject }: UseChatProviderStateArgs) {
   const [permissionMode, setPermissionMode] = useState<PermissionMode>('default');
-  const [pendingPermissionRequests, setPendingPermissionRequests] = useState<PendingPermissionRequest[]>([]);
-
-  // A Remote tab tells the Controller page how many cards wait here so the tab
-  // strip can badge it; a no-op in Local mode (no parent link).
-  useEffect(() => {
-    reportPendingCount(pendingPermissionRequests.length);
-  }, [pendingPermissionRequests.length]);
   // The provider the composer sends under. Held here rather than read from
   // storage per render because switching it has to reset the model menu, the
   // permission mode and the session in one commit.
@@ -433,14 +425,6 @@ export function useChatProviderState({ selectedSession, selectedProject: _select
     setProvider(selectedSession.__provider);
     writeSelectedProvider(selectedSession.__provider);
   }, [provider, selectedSession]);
-
-  // Permission prompts belong to a session, not to the transient provider
-  // selection that is synchronized after navigation.
-  useEffect(() => {
-    setPendingPermissionRequests((previous) =>
-      previous.filter((request) => !request.sessionId || request.sessionId === selectedSession?.id),
-    );
-  }, [selectedSession?.id]);
 
   const selectPermissionMode = useCallback((nextMode: PermissionMode) => {
     setPermissionMode(nextMode);
@@ -839,8 +823,6 @@ export function useChatProviderState({ selectedSession, selectedProject: _select
     currentProviderModel,
     currentProviderModelOptions,
     permissionMode,
-    pendingPermissionRequests,
-    setPendingPermissionRequests,
     availablePermissionModes,
     selectPermissionMode,
     cyclePermissionMode,

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { renderHook } from '@testing-library/react';
 import { test } from 'vitest';
 
-import { useChatRealtimeHandlers } from '@/modules/chat/hooks/useChatRealtimeHandlers';
+import { useRealtimeChatView } from '@/modules/chat/tests/helpers/useRealtimeChatView';
 import type { BackgroundTaskSummary, NormalizedMessage, ProjectSession, ServerEvent, SessionActivity } from '@/shared/types';
 import type { SessionStore } from '@/modules/chat/hooks/useSessionStore';
 
@@ -27,7 +27,7 @@ const renderHandlers = () => {
   // "is this session background-only" sees its own earlier report.
   const activityBySession = new Map<string, SessionActivity>();
 
-  renderHook(() => useChatRealtimeHandlers({
+  renderHook(() => useRealtimeChatView({
     isActive: true,
     subscribe: (fn) => {
       listener = fn;
