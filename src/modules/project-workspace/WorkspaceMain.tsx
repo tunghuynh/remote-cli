@@ -78,7 +78,7 @@ function WorkspaceMain({
   const sessionStore = useSessionStore();
   // With split panes the chat area also shows when no project is selected
   // (every pane resolves its own project).
-  const { state: paneLayout } = usePaneLayout();
+  const { state: paneLayout, isCompact } = usePaneLayout();
   const isSplit = paneLayout.preset !== 'single';
   // The one realtime ingestion core of the workspace: it stores every frame,
   // buffers streams per session, plays sounds and tracks pending prompts once,
@@ -200,7 +200,8 @@ function WorkspaceMain({
     return runningPaneView ?? <WorkspaceStateView mode="empty" isMobile={isMobile} onMenuClick={onMenuClick} />;
   }
 
-  const layoutSwitcher = !isMobile && activeTab === 'chat' ? <LayoutSwitcher /> : undefined;
+  // Hidden in compact mode; the saved layout stays, so a wider window brings the split back.
+  const layoutSwitcher = !isMobile && !isCompact && activeTab === 'chat' ? <LayoutSwitcher /> : undefined;
 
   return (
     <RealtimeIngestionContext.Provider value={ingestion}>
@@ -224,7 +225,7 @@ function WorkspaceMain({
         // Split panes with nothing selected: only the chat area, and a way back to one pane.
         <header className="pwa-header-safe flex flex-shrink-0 items-center justify-between gap-2 border-b border-border/60 px-3 py-1.5">
           {isMobile ? <MobileMenuButton onMenuClick={onMenuClick} /> : <span />}
-          {!isMobile && <LayoutSwitcher />}
+          {!isMobile && !isCompact && <LayoutSwitcher />}
         </header>
       )}
 
@@ -232,6 +233,7 @@ function WorkspaceMain({
         <div className={`flex min-h-0 min-w-[200px] flex-col overflow-hidden ${editorExpanded ? 'hidden' : ''} flex-1`}>
           <div className={`h-full ${activeTab === 'chat' || !selectedProject ? 'block' : 'hidden'}`}>
             <SplitChatArea
+              isMobile={isMobile}
               isActive={(activeTab === 'chat' || !selectedProject) && !runningPane}
               selectedProject={selectedProject}
               selectedSession={selectedSession}

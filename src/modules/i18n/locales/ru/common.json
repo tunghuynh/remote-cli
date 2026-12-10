@@ -261,6 +261,10 @@
     "newChat": "Новый чат",
     "needsApproval": "Ожидает подтверждения",
     "running": "Выполняется",
-    "resizeColumns": "Изменить ширину колонок"
+    "resizeColumns": "Изменить ширину колонок",
+    "newChatIn": "Новый чат в",
+    "chooseProject": "Проект",
+    "startNewChat": "Начать новый чат",
+    "paneSwitcher": "Открытые чаты"
   }
 }

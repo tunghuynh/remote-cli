@@ -166,25 +166,50 @@ const probe = {
     projects: ReturnType<typeof useProjectList>['projects'];
     sidebar: ReturnType<typeof useProjectSidebarState>;
     layout: PaneLayoutState;
+    isCompact: boolean;
+    dispatch: ReturnType<typeof usePaneLayout>['dispatch'];
     pathname: string;
   },
 };
 const fileOpen = vi.fn();
+const harness = { isMobile: false };
+
+// The split container's width comes from a ResizeObserver: this one reports
+// whatever width the test asks for.
+const resizeCallbacks = new Set<ResizeObserverCallback>();
+class ResizeObserverProbe {
+  constructor(private readonly callback: ResizeObserverCallback) {}
+  observe() {
+    resizeCallbacks.add(this.callback);
+  }
+  unobserve() {}
+  disconnect() {
+    resizeCallbacks.delete(this.callback);
+  }
+}
+function resizeTo(width: number) {
+  act(() => {
+    for (const callback of resizeCallbacks) {
+      callback([{ contentRect: { width } } as ResizeObserverEntry], {} as ResizeObserver);
+    }
+  });
+}
 
 function Area() {
   const main = useProjectMainState();
   const { projects } = useProjectList();
   const sidebar = useProjectSidebarState();
-  const { state } = usePaneLayout();
+  const { state, dispatch, isCompact } = usePaneLayout();
   const navigate = useNavigate();
   const location = useLocation();
-  probe.current = { main, projects, sidebar, layout: state, pathname: location.pathname };
+  probe.current = { main, projects, sidebar, layout: state, isCompact, dispatch, pathname: location.pathname };
   if (main.isLoadingProjects) return null;
   if (!main.selectedProject && state.preset === 'single') return <div>empty workspace</div>;
   return (
     <>
     <LayoutSwitcher />
     <SplitChatArea
+      isMobile={harness.isMobile}
       isActive
       ws={null}
       sendMessage={() => undefined}
@@ -268,10 +293,17 @@ async function renderWorkspace(url: string) {
 }
 
 const chat = (key: string) => screen.getByTestId(`chat-${key}`);
+/** The compact chip bar's select buttons (each chip also has a close button). */
+const chipButtons = () => within(screen.getByRole('group', { name: 'Open chats' }))
+  .getAllByRole('button')
+  .filter((button) => !button.getAttribute('aria-label')?.startsWith('Close pane'));
 const paneOf = (paneId: string) => document.querySelector<HTMLElement>(`[data-pane-id="${paneId}"]`)!;
 const state = () => probe.current!;
 
 beforeEach(() => {
+  harness.isMobile = false;
+  resizeCallbacks.clear();
+  vi.stubGlobal('ResizeObserver', ResizeObserverProbe);
   localStorage.clear();
   listeners.clear();
   pending.bySession = {};
@@ -290,6 +322,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
 });
 
 describe('single layout (as before)', () => {
@@ -630,5 +663,134 @@ describe('split layout', () => {
     await waitFor(() => assert.equal(state().layout.preset, 'cols2'));
     assert.equal(readDraftText('project:proj-a#pane-3'), '');
     assert.equal(readDraftText('project:proj-a'), 'plain');
+  });
+});
+
+describe('opening a session in a new pane', () => {
+  test('from one chat it adds a pane, focuses it and moves the URL there', async () => {
+    await renderWorkspace('/session/a-1');
+    await waitFor(() => assert.equal(chat('single').dataset.session, 'a-1'));
+    act(() => {
+      state().dispatch({ type: 'openInNewPane', projectId: 'proj-b', sessionId: 'b-1' });
+    });
+    await waitFor(() => assert.equal(state().pathname, '/session/b-1'));
+    assert.equal(state().layout.focusedPaneId, 'pane-2', 'the URL session does not take focus back');
+    assert.equal(chat('pane-2').dataset.session, 'b-1');
+    assert.equal(chat('pane-1').dataset.session, 'a-1');
+  });
+});
+
+describe('empty pane', () => {
+  test('starts a new chat in the chosen project, defaulting to the selected one', async () => {
+    seedLayout({ ...TWO_PANES, panes: [TWO_PANES.panes[0]!, { id: 'pane-2', projectId: null, sessionId: null }] });
+    await renderWorkspace('/session/a-1');
+    const pane = await waitFor(() => paneOf('pane-2'));
+    const select = within(pane).getByRole('combobox', { name: 'Project' }) as HTMLSelectElement;
+    await waitFor(() => assert.equal(select.value, 'proj-a'));
+
+    fireEvent.change(select, { target: { value: 'proj-b' } });
+    fireEvent.click(within(pane).getByRole('button', { name: 'Start new chat' }));
+    await waitFor(() => assert.equal(chat('pane-2').dataset.project, 'proj-b'));
+    assert.equal(chat('pane-2').dataset.session, '');
+    assert.equal(state().layout.focusedPaneId, 'pane-2');
+  });
+
+  test('its Close button closes the pane', async () => {
+    seedLayout({ ...TWO_PANES, panes: [TWO_PANES.panes[0]!, { id: 'pane-2', projectId: null, sessionId: null }] });
+    await renderWorkspace('/session/a-1');
+    const pane = await waitFor(() => paneOf('pane-2'));
+    const closeButtons = within(pane).getAllByRole('button', { name: 'Close pane' });
+    fireEvent.click(closeButtons.at(-1)!);
+    await waitFor(() => assert.equal(state().layout.preset, 'single'));
+  });
+});
+
+describe('compact mode', () => {
+  test('on a phone only the focused pane shows, with a chip per pane; the others stay mounted', async () => {
+    harness.isMobile = true;
+    seedLayout(TWO_PANES);
+    await renderWorkspace('/session/a-1');
+    await waitFor(() => assert.equal(state().isCompact, true));
+    assert.equal(paneOf('pane-1').classList.contains('hidden'), false);
+    assert.equal(paneOf('pane-2').classList.contains('hidden'), true);
+    assert.equal(chat('pane-2').dataset.session, 'b-1', 'hidden, not unmounted');
+    assert.equal(screen.queryByRole('button', { name: 'Close pane' }), null, 'no pane headers');
+
+    const chips = chipButtons();
+    assert.deepEqual(chips.map((chip) => chip.textContent?.trim().slice(0, 1)), ['1', '2']);
+    assert.equal(chips[0]!.getAttribute('aria-current'), 'true');
+
+    fireEvent.click(chips[1]!);
+    await waitFor(() => assert.equal(paneOf('pane-2').classList.contains('hidden'), false));
+    assert.equal(paneOf('pane-1').classList.contains('hidden'), true);
+    assert.deepEqual(chats.mounts, { 'pane-1': 1, 'pane-2': 1 });
+    assert.deepEqual(chats.unmounts, {});
+  });
+
+  test('a hidden pane waiting for approval shows ⚠ on its chip', async () => {
+    harness.isMobile = true;
+    seedLayout(TWO_PANES);
+    await renderWorkspace('/session/a-1');
+    await waitFor(() => assert.equal(state().isCompact, true));
+    act(() => {
+      pending.bySession['b-1'] = [{ requestId: 'r1', toolName: 'Bash' } as PendingPermissionRequest];
+      for (const listener of pending.listeners) listener();
+    });
+    const chips = chipButtons();
+    assert.ok(within(chips[1]!).getByRole('img', { name: 'Waiting for approval' }));
+    assert.equal(within(chips[0]!).queryByRole('img', { name: 'Waiting for approval' }), null);
+  });
+
+  test('narrow panes go compact; wide ones stay side by side', async () => {
+    seedLayout(TWO_PANES);
+    await renderWorkspace('/session/a-1');
+    await waitFor(() => assert.ok(chats.props['pane-2']));
+    resizeTo(700);
+    await waitFor(() => assert.equal(state().isCompact, true));
+    resizeTo(1400);
+    await waitFor(() => assert.equal(state().isCompact, false));
+    act(() => {
+      state().dispatch({ type: 'setPreset', preset: 'cols3' });
+    });
+    assert.equal(state().isCompact, false, '1400 / 3 panes is wide enough');
+    assert.equal(screen.queryByRole('group', { name: 'Open chats' }), null);
+  });
+
+  test('one chat is never compact', async () => {
+    harness.isMobile = true;
+    await renderWorkspace('/session/a-1');
+    await waitFor(() => assert.equal(chat('single').dataset.session, 'a-1'));
+    assert.equal(state().isCompact, false);
+    assert.equal(screen.queryByRole('group', { name: 'Open chats' }), null);
+  });
+
+  test('a chip\'s close button closes its pane', async () => {
+    harness.isMobile = true;
+    seedLayout(TWO_PANES);
+    await renderWorkspace('/session/a-1');
+    await waitFor(() => assert.equal(state().isCompact, true));
+    fireEvent.click(screen.getByRole('button', { name: 'Close pane 2' }));
+    await waitFor(() => assert.equal(state().layout.preset, 'single'));
+    assert.equal(state().isCompact, false);
+  });
+
+  test('a hidden tab reporting zero width does not leave compact mode', async () => {
+    seedLayout(TWO_PANES);
+    await renderWorkspace('/session/a-1');
+    await waitFor(() => assert.ok(chats.props['pane-2']));
+    resizeTo(700);
+    await waitFor(() => assert.equal(state().isCompact, true));
+    resizeTo(0);
+    assert.equal(state().isCompact, true);
+  });
+});
+
+describe('deep links into a saved split', () => {
+  test('a session URL not in any pane still fills the focused pane', async () => {
+    seedLayout(TWO_PANES);
+    await renderWorkspace('/session/a-2');
+    await waitFor(() => assert.equal(chat('pane-1').dataset.session, 'a-2'));
+    assert.equal(chat('pane-2').dataset.session, 'b-1');
+    assert.equal(state().pathname, '/session/a-2');
   });
 });

@@ -373,6 +373,10 @@
     "newChat": "Chat baru",
     "needsApproval": "Menunggu persetujuan",
     "running": "Berjalan",
-    "resizeColumns": "Ubah lebar kolom"
+    "resizeColumns": "Ubah lebar kolom",
+    "newChatIn": "Chat baru di",
+    "chooseProject": "Proyek",
+    "startNewChat": "Mulai chat baru",
+    "paneSwitcher": "Chat terbuka"
   }
 }

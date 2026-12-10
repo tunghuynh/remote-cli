@@ -291,6 +291,10 @@
     "newChat": "Yeni sohbet",
     "needsApproval": "Onay bekleniyor",
     "running": "Çalışıyor",
-    "resizeColumns": "Sütunları yeniden boyutlandır"
+    "resizeColumns": "Sütunları yeniden boyutlandır",
+    "newChatIn": "Yeni sohbet:",
+    "chooseProject": "Proje",
+    "startNewChat": "Yeni sohbet başlat",
+    "paneSwitcher": "Açık sohbetler"
   }
 }

@@ -11,6 +11,7 @@ import { useWebSocket } from '@/shared/context/WebSocketContext';
 import { useDeviceSettings } from '@/shared/hooks/useDeviceSettings';
 import { useVisualViewportKeyboardOffset } from '@/modules/project-workspace/hooks/useVisualViewportKeyboardOffset';
 import { PaneLayoutProvider, usePaneLayout } from '@/modules/project-workspace/split/PaneLayoutContext';
+import { SplitPaneActionsContext } from '@/shared/context/SplitPaneActionsContext';
 import { selectPaneSessionIds } from '@/modules/project-workspace/split/paneLayout';
 import ProjectWorkspaceShell from '@/modules/project-workspace/ProjectWorkspaceShell';
 import RunningFocusBoundary from '@/modules/project-workspace/RunningFocusBoundary';
@@ -41,7 +42,7 @@ function ProjectWorkspaceRouteContent() {
 
   // Sessions on screen in split panes get no attention mark. One set per
   // distinct list of ids, so focus changes and column drags keep it stable.
-  const { state: paneLayout, dispatch: dispatchPaneLayout } = usePaneLayout();
+  const { state: paneLayout, dispatch: dispatchPaneLayout, isCompact } = usePaneLayout();
   const paneSessionKey = [...selectPaneSessionIds(paneLayout)].sort().join('\n');
   const visibleSessionIds = useMemo<ReadonlySet<string>>(
     () => new Set(paneSessionKey ? paneSessionKey.split('\n') : []),
@@ -53,6 +54,14 @@ function ProjectWorkspaceRouteContent() {
   const handleProjectRemoved = useCallback((projectId: string) => {
     dispatchPaneLayout({ type: 'projectRemoved', projectId });
   }, [dispatchPaneLayout]);
+
+  // The sidebar's "Open in new pane"; withheld on a phone and in compact mode,
+  // where only one pane shows and a split would be hard to leave.
+  const splitPaneActions = useMemo(() => (isCompact || isMobile ? null : {
+    openInNewPane: (projectId: string, paneSessionId: string) => {
+      dispatchPaneLayout({ type: 'openInNewPane', projectId, sessionId: paneSessionId });
+    },
+  }), [dispatchPaneLayout, isCompact, isMobile]);
 
   // Built once per real input change: a layout change re-renders this
   // component, and the shell below must not re-render with it.
@@ -78,7 +87,9 @@ function ProjectWorkspaceRouteContent() {
       onSessionRemoved={handleSessionRemoved}
       onProjectRemoved={handleProjectRemoved}
     >
-      {shell}
+      <SplitPaneActionsContext.Provider value={splitPaneActions}>
+        {shell}
+      </SplitPaneActionsContext.Provider>
     </ProjectsStateProvider>
   );
 }

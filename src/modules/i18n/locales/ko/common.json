@@ -291,6 +291,10 @@
     "newChat": "새 채팅",
     "needsApproval": "승인 대기 중",
     "running": "실행 중",
-    "resizeColumns": "열 너비 조정"
+    "resizeColumns": "열 너비 조정",
+    "newChatIn": "새 채팅 위치:",
+    "chooseProject": "프로젝트",
+    "startNewChat": "새 채팅 시작",
+    "paneSwitcher": "열린 채팅"
   }
 }

@@ -420,6 +420,10 @@
     "newChat": "Novo chat",
     "needsApproval": "Aguardando aprovação",
     "running": "Em execução",
-    "resizeColumns": "Redimensionar colunas"
+    "resizeColumns": "Redimensionar colunas",
+    "newChatIn": "Novo chat em",
+    "chooseProject": "Projeto",
+    "startNewChat": "Iniciar novo chat",
+    "paneSwitcher": "Chats abertos"
   }
 }

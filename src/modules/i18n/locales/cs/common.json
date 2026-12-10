@@ -491,6 +491,10 @@
     "newChat": "Nový chat",
     "needsApproval": "Čeká na schválení",
     "running": "Běží",
-    "resizeColumns": "Změnit šířku sloupců"
+    "resizeColumns": "Změnit šířku sloupců",
+    "newChatIn": "Nový chat v",
+    "chooseProject": "Projekt",
+    "startNewChat": "Zahájit nový chat",
+    "paneSwitcher": "Otevřené chaty"
   }
 }

@@ -10,6 +10,8 @@ type PaneFrameProps = {
   paneId: string;
   /** False in the single layout: no header, no border, nothing that changes the layout. */
   isSplit: boolean;
+  /** Compact mode: no header (the chip bar stands in), and only the focused pane is shown. */
+  isCompact: boolean;
   isFocused: boolean;
   project: Project | null;
   session: ProjectSession | null;
@@ -107,6 +109,7 @@ function PaneHeader({
 export default function PaneFrame({
   paneId,
   isSplit,
+  isCompact,
   isFocused,
   project,
   session,
@@ -122,11 +125,14 @@ export default function PaneFrame({
       data-focused={isSplit ? String(isFocused) : undefined}
       className={cn(
         'flex h-full min-h-0 min-w-0 flex-col',
-        isSplit && 'bg-background outline outline-1 -outline-offset-1',
-        isSplit && (isFocused ? 'outline-primary/70' : 'outline-transparent'),
+        isSplit && !isCompact && 'bg-background outline outline-1 -outline-offset-1',
+        isSplit && !isCompact && (isFocused ? 'outline-primary/70' : 'outline-transparent'),
+        // Hidden, never unmounted: a pane keeps its stream, draft and prompts while another is shown.
+        isCompact && 'min-h-0 flex-1',
+        isCompact && !isFocused && 'hidden',
       )}
     >
-      {isSplit && (
+      {isSplit && !isCompact && (
         <PaneHeader
           project={project}
           session={session}

@@ -291,6 +291,10 @@
     "newChat": "Nuova chat",
     "needsApproval": "In attesa di approvazione",
     "running": "In esecuzione",
-    "resizeColumns": "Ridimensiona colonne"
+    "resizeColumns": "Ridimensiona colonne",
+    "newChatIn": "Nuova chat in",
+    "chooseProject": "Progetto",
+    "startNewChat": "Avvia nuova chat",
+    "paneSwitcher": "Chat aperte"
   }
 }

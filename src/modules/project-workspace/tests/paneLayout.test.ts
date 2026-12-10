@@ -244,3 +244,62 @@ describe('moveColumnBoundary', () => {
     assert.ok(Math.abs(right[0]! + right[1]! - 1) < 1e-9);
   });
 });
+
+describe('openInNewPane', () => {
+  test('grows the layout by one pane and focuses the new pane', () => {
+    const base = withSessions(createDefaultPaneLayout(), [['p1', 's1']]);
+    const two = paneLayoutReducer(base, { type: 'openInNewPane', projectId: 'p2', sessionId: 's2' });
+    assert.equal(two.preset, 'cols2');
+    assert.deepEqual(two.panes.map(({ projectId, sessionId }) => [projectId, sessionId]), [['p1', 's1'], ['p2', 's2']]);
+    assert.equal(two.focusedPaneId, two.panes[1]!.id);
+
+    const three = paneLayoutReducer(two, { type: 'openInNewPane', projectId: 'p3', sessionId: 's3' });
+    assert.equal(three.preset, 'cols3');
+    const four = paneLayoutReducer(three, { type: 'openInNewPane', projectId: 'p4', sessionId: 's4' });
+    assert.equal(four.preset, 'grid2x2');
+    assert.equal(four.panes.length, 4);
+  });
+
+  test('with four panes it replaces the focused pane', () => {
+    const full = withSessions(paneLayoutReducer(createDefaultPaneLayout(), { type: 'setPreset', preset: 'grid2x2' }), [
+      ['p1', 's1'], ['p2', 's2'], ['p3', 's3'], ['p4', 's4'],
+    ]);
+    const focused = paneLayoutReducer(full, { type: 'focusPane', paneId: full.panes[2]!.id });
+    const next = paneLayoutReducer(focused, { type: 'openInNewPane', projectId: 'p9', sessionId: 's9' });
+    assert.equal(next.panes.length, 4);
+    assert.deepEqual([next.panes[2]!.projectId, next.panes[2]!.sessionId], ['p9', 's9']);
+    assert.equal(next.focusedPaneId, next.panes[2]!.id);
+  });
+
+  test('fills an empty pane before growing', () => {
+    const two = withSessions(paneLayoutReducer(createDefaultPaneLayout(), { type: 'setPreset', preset: 'cols2' }), [['p1', 's1']]);
+    const next = paneLayoutReducer(two, { type: 'openInNewPane', projectId: 'p2', sessionId: 's2' });
+    assert.equal(next.preset, 'cols2');
+    assert.deepEqual([next.panes[1]!.projectId, next.panes[1]!.sessionId], ['p2', 's2']);
+    assert.equal(next.focusedPaneId, next.panes[1]!.id);
+  });
+
+  test('an empty single pane is not filled: the layout grows so the session shows', () => {
+    const next = paneLayoutReducer(createDefaultPaneLayout(), { type: 'openInNewPane', projectId: 'p2', sessionId: 's2' });
+    assert.equal(next.preset, 'cols2');
+    assert.deepEqual([next.panes[1]!.projectId, next.panes[1]!.sessionId], ['p2', 's2']);
+    assert.equal(next.focusedPaneId, next.panes[1]!.id);
+  });
+
+  test('a session already on screen is focused, not opened twice', () => {
+    const two = withSessions(paneLayoutReducer(createDefaultPaneLayout(), { type: 'setPreset', preset: 'cols2' }), [['p1', 's1'], ['p2', 's2']]);
+    const next = paneLayoutReducer(two, { type: 'openInNewPane', projectId: 'p1', sessionId: 's1' });
+    assert.equal(next.panes.length, 2);
+    assert.equal(next.focusedPaneId, two.panes[0]!.id);
+  });
+});
+
+describe('startNewChat', () => {
+  test('makes the pane a new chat of the project and focuses it', () => {
+    const two = withSessions(paneLayoutReducer(createDefaultPaneLayout(), { type: 'setPreset', preset: 'cols2' }), [['p1', 's1']]);
+    const next = paneLayoutReducer(two, { type: 'startNewChat', paneId: two.panes[1]!.id, projectId: 'p2' });
+    assert.deepEqual([next.panes[1]!.projectId, next.panes[1]!.sessionId], ['p2', null]);
+    assert.equal(next.focusedPaneId, two.panes[1]!.id);
+    assert.equal(paneLayoutReducer(next, { type: 'startNewChat', paneId: 'nope', projectId: 'p2' }), next);
+  });
+});

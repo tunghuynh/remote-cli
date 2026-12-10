@@ -33,6 +33,14 @@ export type PaneLayoutAction =
   | { type: 'closePane'; paneId: string }
   /** Show a session: focus the pane that already holds it, or fill the focused pane. */
   | { type: 'openSession'; projectId: string; sessionId: string }
+  /**
+   * "Open in new pane": focus the pane that already holds the session, else
+   * fill an empty pane of a split, else add a pane (up to four), else replace
+   * the focused one. The single layout always grows, so the result is on screen.
+   */
+  | { type: 'openInNewPane'; projectId: string; sessionId: string }
+  /** The empty pane's "New chat in <project>": the pane becomes a new chat and is focused. */
+  | { type: 'startNewChat'; paneId: string; projectId: string }
   /** A session was established or forked inside a pane. */
   | { type: 'sessionReplaced'; paneId: string; sessionId: string }
   | { type: 'sessionRemoved'; sessionId: string }
@@ -200,6 +208,38 @@ export function paneLayoutReducer(state: PaneLayoutState, action: PaneLayoutActi
           ? { ...pane, projectId: action.projectId, sessionId: action.sessionId }
           : pane,
       );
+    }
+
+    case 'openInNewPane': {
+      const holder = state.panes.find((pane) => pane.sessionId === action.sessionId);
+      if (holder) {
+        return holder.id === state.focusedPaneId ? state : { ...state, focusedPaneId: holder.id };
+      }
+      const fill = (target: PaneLayoutState, paneId: string): PaneLayoutState => ({
+        ...target,
+        focusedPaneId: paneId,
+        panes: target.panes.map((pane) =>
+          pane.id === paneId ? { ...pane, projectId: action.projectId, sessionId: action.sessionId } : pane,
+        ),
+      });
+      const empty = state.preset === 'single' ? undefined : state.panes.find((pane) => pane.projectId === null);
+      if (empty) return fill(state, empty.id);
+      if (state.panes.length < PANE_COUNT.grid2x2) {
+        const grown = paneLayoutReducer(state, { type: 'setPreset', preset: presetForPaneCount(state.panes.length + 1) });
+        return fill(grown, grown.panes[grown.panes.length - 1]!.id);
+      }
+      return fill(state, state.focusedPaneId);
+    }
+
+    case 'startNewChat': {
+      if (!state.panes.some((pane) => pane.id === action.paneId)) return state;
+      return {
+        ...state,
+        focusedPaneId: action.paneId,
+        panes: state.panes.map((pane) =>
+          pane.id === action.paneId ? { ...pane, projectId: action.projectId, sessionId: null } : pane,
+        ),
+      };
     }
 
     case 'sessionReplaced': {

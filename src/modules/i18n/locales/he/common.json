@@ -476,6 +476,10 @@
     "newChat": "צ׳אט חדש",
     "needsApproval": "ממתין לאישור",
     "running": "פועל",
-    "resizeColumns": "שינוי רוחב עמודות"
+    "resizeColumns": "שינוי רוחב עמודות",
+    "newChatIn": "צ׳אט חדש ב־",
+    "chooseProject": "פרויקט",
+    "startNewChat": "התחלת צ׳אט חדש",
+    "paneSwitcher": "צ׳אטים פתוחים"
   }
 }

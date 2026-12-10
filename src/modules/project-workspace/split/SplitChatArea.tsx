@@ -18,6 +18,8 @@ import { useProjectList, useProjectMainState } from '@/modules/project-workspace
 import { findLoadedSession } from '@/modules/project-workspace/utils/loadedSessions';
 import WorkspaceErrorBoundary from '@/modules/project-workspace/WorkspaceErrorBoundary';
 import ColumnDivider from '@/modules/project-workspace/split/ColumnDivider';
+import EmptyPane from '@/modules/project-workspace/split/EmptyPane';
+import PaneChipBar from '@/modules/project-workspace/split/PaneChipBar';
 import PaneFrame from '@/modules/project-workspace/split/PaneFrame';
 import {
   columnCountForPreset,
@@ -44,6 +46,8 @@ type ChatDisplayProps = {
 };
 
 type SplitChatAreaProps = ChatDisplayProps & {
+  /** A phone: a split layout shows one pane at a time with a chip bar. */
+  isMobile: boolean;
   /** Single layout only: the chat renders from the global selection, as it always did. */
   selectedProject: Project | null;
   selectedSession: ProjectSession | null;
@@ -57,6 +61,9 @@ type SplitChatAreaProps = ChatDisplayProps & {
 type Dispatch = (action: PaneLayoutAction) => void;
 
 const newChatDraftScope = (projectId: string, paneId: string) => `project:${projectId}#${paneId}`;
+
+/** Below this width per pane a split layout goes compact (one pane at a time). */
+const COMPACT_MIN_PANE_WIDTH = 380;
 
 const sameProject = (left: Project, right: Project): boolean =>
   left.projectId === right.projectId
@@ -147,11 +154,18 @@ function useDraftPaneIds(panes: readonly Pane[]): Map<string, string | null> {
 function SplitFocusSync({
   focusedPane,
   panes,
+  layoutWins,
   dispatch,
   onResolved,
 }: {
   focusedPane: Pane;
   panes: readonly Pane[];
+  /**
+   * The split started from the single layout (the switcher, "Open in new
+   * pane"): the layout already matched the URL, so on the first run the
+   * layout wins, even when the focused pane is a new one.
+   */
+  layoutWins: boolean;
   dispatch: Dispatch;
   onResolved: (resolved: ResolvedSession, requestedId: string) => void;
 }) {
@@ -164,8 +178,8 @@ function SplitFocusSync({
   // Read inside the effects without re-running them. `navigate` is here too:
   // react-router gives a new one on every location change, and the push must
   // not re-run (and undo an outside navigation) because of that.
-  const latest = useRef({ urlSessionId, projects, selectedProject, panes, resolveSession, handleProjectSelect, onResolved, navigate });
-  latest.current = { urlSessionId, projects, selectedProject, panes, resolveSession, handleProjectSelect, onResolved, navigate };
+  const latest = useRef({ urlSessionId, projects, selectedProject, panes, resolveSession, handleProjectSelect, onResolved, navigate, layoutWins });
+  latest.current = { urlSessionId, projects, selectedProject, panes, resolveSession, handleProjectSelect, onResolved, navigate, layoutWins };
   const pushedPathRef = useRef<string | null>(null);
   const firstPullRef = useRef(true);
   const lastPushedFocusRef = useRef<string | null>(null);
@@ -179,6 +193,7 @@ function SplitFocusSync({
     const pushed = pushedPathRef.current;
     pushedPathRef.current = null;
     if (pushed !== null && pushed === location.pathname) return undefined;
+    if (isFirst && current.layoutWins) return undefined;
 
     const targetId = current.urlSessionId;
     if (!targetId) {
@@ -214,7 +229,7 @@ function SplitFocusSync({
     const focusMoved = !isFirst && lastPushedFocusRef.current !== focusedPane.id;
     lastPushedFocusRef.current = focusedPane.id;
     // A deep link opened the workspace (or the split started on a session URL): the URL wins.
-    if (isFirst && current.urlSessionId && current.urlSessionId !== focusedPane.sessionId) return;
+    if (isFirst && !current.layoutWins && current.urlSessionId && current.urlSessionId !== focusedPane.sessionId) return;
 
     if (focusedPane.sessionId) {
       if (current.urlSessionId === focusedPane.sessionId) return;
@@ -238,6 +253,9 @@ function SplitFocusSync({
 type PaneSlotProps = ChatDisplayProps & {
   pane: Pane;
   isSplit: boolean;
+  isCompact: boolean;
+  /** The project an empty pane offers first for a new chat. */
+  defaultProjectId: string | null;
   /**
    * Render from the pane's own resolution even in the single layout: right
    * after leaving a split, until the global selection has caught up with the
@@ -265,6 +283,8 @@ type PaneSlotProps = ChatDisplayProps & {
 const PaneSlot = memo(function PaneSlot({
   pane,
   isSplit,
+  isCompact,
+  defaultProjectId,
   resolveOwn,
   isFocused,
   isRunning,
@@ -324,6 +344,9 @@ const PaneSlot = memo(function PaneSlot({
 
   const handleFocus = useCallback(() => dispatch({ type: 'focusPane', paneId }), [dispatch, paneId]);
   const handleClose = useCallback(() => dispatch({ type: 'closePane', paneId }), [dispatch, paneId]);
+  const handleStartNewChat = useCallback((projectId: string) => {
+    dispatch({ type: 'startNewChat', paneId, projectId });
+  }, [dispatch, paneId]);
   const handleRetry = useCallback(() => {
     if (pane.sessionId) onRetryResolve(pane.sessionId);
   }, [onRetryResolve, pane.sessionId]);
@@ -352,9 +375,12 @@ const PaneSlot = memo(function PaneSlot({
     );
   } else if (ownResolution && !project) {
     body = (
-      <div className="flex h-full items-center justify-center p-4 text-center text-sm text-muted-foreground">
-        {t('splitPanes.emptyPane')}
-      </div>
+      <EmptyPane
+        projects={projects}
+        defaultProjectId={defaultProjectId}
+        onStartNewChat={handleStartNewChat}
+        onClose={handleClose}
+      />
     );
   } else {
     body = (
@@ -381,6 +407,7 @@ const PaneSlot = memo(function PaneSlot({
     <PaneFrame
       paneId={paneId}
       isSplit={isSplit}
+      isCompact={isCompact}
       isFocused={isFocused}
       project={project}
       session={session}
@@ -408,9 +435,11 @@ export default function SplitChatArea({
   onNavigateToSession,
   onSessionEstablished,
   onFileOpen,
+  isMobile,
   ...display
 }: SplitChatAreaProps) {
-  const { state, dispatch } = usePaneLayout();
+  const { t } = useTranslation();
+  const { state, dispatch, setCompact } = usePaneLayout();
   const { resolveSession, registerOptimisticSession, sessionTranscriptUpdates, handleProjectSelect } = useProjectMainState();
   const { projects } = useProjectList();
   const navigate = useNavigate();
@@ -418,6 +447,27 @@ export default function SplitChatArea({
   const isSplit = state.preset !== 'single';
   const focusedPane = selectFocusedPane(state);
   const containerRef = useRef<HTMLDivElement | null>(null);
+  // The split container's width, for the compact rule; 0 until measured (never compact on that alone).
+  const [containerWidth, setContainerWidth] = useState(0);
+  useEffect(() => {
+    const element = containerRef.current;
+    if (!element || typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver((entries) => {
+      const width = entries[0]?.contentRect.width;
+      // A hidden tab (Files, Git, an expanded editor) reports 0: keep the last real width.
+      if (typeof width === 'number' && width > 0) setContainerWidth(width);
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  // The one compact rule: a phone, or panes narrower than the minimum. Only a split can be compact.
+  const isCompact = isSplit && (
+    isMobile || (containerWidth > 0 && containerWidth / state.panes.length < COMPACT_MIN_PANE_WIDTH)
+  );
+  useEffect(() => {
+    setCompact(isCompact);
+  }, [isCompact, setCompact]);
+  useEffect(() => () => setCompact(false), [setCompact]);
   // Column sizes while a divider is dragged: shown live, saved to the layout only on release.
   const [draftColSizes, setDraftColSizes] = useState<number[] | null>(null);
   const triggerFor = usePaneNewSessionTriggers(newSessionTrigger, focusedPane.id);
@@ -442,8 +492,11 @@ export default function SplitChatArea({
   const [previousIsSplit, setPreviousIsSplit] = useState(isSplit);
   // The global session id the selection must move away from after leaving a split; undefined = no handoff.
   const [handoffFrom, setHandoffFrom] = useState<string | null | undefined>(undefined);
+  // Whether the current split started from the single layout (see SplitFocusSync's `layoutWins`).
+  const [splitFromSingle, setSplitFromSingle] = useState(false);
   if (previousIsSplit !== isSplit) {
     setPreviousIsSplit(isSplit);
+    if (isSplit) setSplitFromSingle(true);
     const survivorDiffers = !isSplit && (focusedPane.sessionId ?? null) !== currentSessionId;
     setHandoffFrom(survivorDiffers ? currentSessionId : undefined);
   }
@@ -559,21 +612,47 @@ export default function SplitChatArea({
     dispatch({ type: 'setColSizes', colSizes: Array.from({ length: columns }, () => 1 / columns) });
   }, [columns, dispatch]);
 
+  const focusPane = useCallback((paneId: string) => dispatch({ type: 'focusPane', paneId }), [dispatch]);
+  const closePane = useCallback((paneId: string) => dispatch({ type: 'closePane', paneId }), [dispatch]);
+  const chips = isCompact
+    ? state.panes.map((pane) => {
+      const loaded = pane.projectId && pane.sessionId ? findLoadedSession(projects, pane.projectId, pane.sessionId) : null;
+      const looked = pane.sessionId ? resolvedSessions[pane.sessionId] : null;
+      const projectName = projects.find((candidate) => candidate.projectId === pane.projectId)?.displayName;
+      return {
+        paneId: pane.id,
+        title: pane.sessionId
+          ? loaded?.summary || looked?.session.summary || '…'
+          : (pane.projectId ? `${t('splitPanes.newChat')} · ${projectName ?? pane.projectId}` : t('splitPanes.emptyPane')),
+        sessionId: pane.sessionId,
+        isRunning: Boolean(pane.sessionId && busySessionIds.has(pane.sessionId)),
+        isFocused: pane.id === focusedPane.id,
+      };
+    })
+    : [];
+
+  let containerClassName = 'h-full';
+  if (isCompact) containerClassName = 'flex h-full min-h-0 flex-col';
+  else if (isSplit) containerClassName = 'relative grid h-full min-h-0 gap-px bg-border/60';
+
   return (
     <div
       ref={containerRef}
-      className={isSplit ? 'relative grid h-full min-h-0 gap-px bg-border/60' : 'h-full'}
-      style={isSplit ? {
+      className={containerClassName}
+      style={isSplit && !isCompact ? {
         gridTemplateColumns: colSizes.map((size) => `minmax(0, ${size}fr)`).join(' '),
         gridTemplateRows: state.preset === 'grid2x2' ? 'repeat(2, minmax(0, 1fr))' : 'minmax(0, 1fr)',
       } : undefined}
     >
+      {isCompact && <PaneChipBar chips={chips} onSelect={focusPane} onClose={closePane} />}
       {state.panes.map((pane) => (
         <PaneSlot
           key={pane.id}
           {...display}
           pane={pane}
           isSplit={isSplit}
+          isCompact={isCompact}
+          defaultProjectId={selectedProject?.projectId ?? null}
           resolveOwn={isHandingOff}
           isFocused={pane.id === focusedPane.id}
           isRunning={Boolean(pane.sessionId && busySessionIds.has(pane.sessionId))}
@@ -592,7 +671,7 @@ export default function SplitChatArea({
           onFileOpen={onFileOpen}
         />
       ))}
-      {isSplit && colSizes.slice(0, -1).map((_, index) => (
+      {isSplit && !isCompact && colSizes.slice(0, -1).map((_, index) => (
         <ColumnDivider
           // One divider per column boundary; the index is its identity.
           // eslint-disable-next-line react/no-array-index-key
@@ -606,7 +685,13 @@ export default function SplitChatArea({
         />
       ))}
       {isSplit && (
-        <SplitFocusSync focusedPane={focusedPane} panes={state.panes} dispatch={dispatch} onResolved={storeResolved} />
+        <SplitFocusSync
+          focusedPane={focusedPane}
+          panes={state.panes}
+          layoutWins={splitFromSingle}
+          dispatch={dispatch}
+          onResolved={storeResolved}
+        />
       )}
     </div>
   );

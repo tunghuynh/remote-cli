@@ -261,6 +261,10 @@
     "newChat": "Neuer Chat",
     "needsApproval": "Wartet auf Freigabe",
     "running": "Läuft",
-    "resizeColumns": "Spaltenbreite ändern"
+    "resizeColumns": "Spaltenbreite ändern",
+    "newChatIn": "Neuer Chat in",
+    "chooseProject": "Projekt",
+    "startNewChat": "Neuen Chat starten",
+    "paneSwitcher": "Offene Chats"
   }
 }

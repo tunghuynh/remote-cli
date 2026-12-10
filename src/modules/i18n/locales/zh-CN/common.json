@@ -291,6 +291,10 @@
     "newChat": "新聊天",
     "needsApproval": "等待批准",
     "running": "运行中",
-    "resizeColumns": "调整列宽"
+    "resizeColumns": "调整列宽",
+    "newChatIn": "新聊天位于",
+    "chooseProject": "项目",
+    "startNewChat": "开始新聊天",
+    "paneSwitcher": "已打开的聊天"
   }
 }

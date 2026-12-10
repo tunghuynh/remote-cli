@@ -5,6 +5,7 @@ import {
   useMemo,
   useReducer,
   useRef,
+  useState,
   type Dispatch,
   type ReactNode,
 } from 'react';
@@ -19,6 +20,9 @@ import { loadPaneLayout, savePaneLayout } from '@/modules/project-workspace/spli
 export type PaneLayoutContextValue = {
   state: PaneLayoutState;
   dispatch: Dispatch<PaneLayoutAction>;
+  /** True on a phone or when panes would be too narrow: one pane on screen at a time. Not saved. */
+  isCompact: boolean;
+  setCompact: (isCompact: boolean) => void;
 };
 
 const SAVE_DEBOUNCE_MS = 300;
@@ -31,6 +35,9 @@ const PaneLayoutContext = createContext<PaneLayoutContextValue | null>(null);
  */
 export function PaneLayoutProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(paneLayoutReducer, undefined, loadPaneLayout);
+  // Measured by the split chat area; the header and the sidebar read it to hide
+  // controls that only make sense with panes side by side.
+  const [isCompact, setCompact] = useState(false);
   const loadedStateRef = useRef(state);
   const pendingRef = useRef<PaneLayoutState | null>(null);
 
@@ -52,7 +59,7 @@ export function PaneLayoutProvider({ children }: { children: ReactNode }) {
     [],
   );
 
-  const value = useMemo(() => ({ state, dispatch }), [state]);
+  const value = useMemo(() => ({ state, dispatch, isCompact, setCompact }), [isCompact, state]);
   return <PaneLayoutContext.Provider value={value}>{children}</PaneLayoutContext.Provider>;
 }
 

@@ -468,6 +468,10 @@
     "newChat": "Nuevo chat",
     "needsApproval": "Esperando aprobación",
     "running": "En ejecución",
-    "resizeColumns": "Cambiar ancho de columnas"
+    "resizeColumns": "Cambiar ancho de columnas",
+    "newChatIn": "Nuevo chat en",
+    "chooseProject": "Proyecto",
+    "startNewChat": "Iniciar nuevo chat",
+    "paneSwitcher": "Chats abiertos"
   }
 }

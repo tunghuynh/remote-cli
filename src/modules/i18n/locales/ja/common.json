@@ -291,6 +291,10 @@
     "newChat": "新しいチャット",
     "needsApproval": "承認待ち",
     "running": "実行中",
-    "resizeColumns": "列の幅を変更"
+    "resizeColumns": "列の幅を変更",
+    "newChatIn": "新しいチャットの場所:",
+    "chooseProject": "プロジェクト",
+    "startNewChat": "新しいチャットを開始",
+    "paneSwitcher": "開いているチャット"
   }
 }

@@ -417,6 +417,10 @@
     "newChat": "New chat",
     "needsApproval": "Waiting for approval",
     "running": "Running",
-    "resizeColumns": "Resize columns"
+    "resizeColumns": "Resize columns",
+    "newChatIn": "New chat in",
+    "chooseProject": "Project",
+    "startNewChat": "Start new chat",
+    "paneSwitcher": "Open chats"
   }
 }
