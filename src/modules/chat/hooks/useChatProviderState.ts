@@ -78,6 +78,16 @@ type ProviderCapabilitiesApiResponse = {
 type UseChatProviderStateArgs = {
   selectedSession: ProjectSession | null;
   selectedProject: Project | null;
+  /**
+   * Only the focused chat view writes the globally selected provider (other
+   * modules read it). Default true.
+   */
+  isFocusedPane?: boolean;
+  /**
+   * Set for a chat that lives in a split pane. Its new chat does not inherit
+   * a provider-wide "bypass permissions" choice made somewhere else.
+   */
+  paneId?: string;
 };
 
 type ProviderModelsApiResponse = {
@@ -125,8 +135,17 @@ const getSessionSelectionKey = (provider: LLMProvider, sessionId: string): strin
   `${provider}:${sessionId}`
 );
 
-export function useChatProviderState({ selectedSession, selectedProject: _selectedProject }: UseChatProviderStateArgs) {
+export function useChatProviderState({
+  selectedSession,
+  selectedProject: _selectedProject,
+  isFocusedPane = true,
+  paneId,
+}: UseChatProviderStateArgs) {
   const [permissionMode, setPermissionMode] = useState<PermissionMode>('default');
+  // The mode picked in this view, so a pane's new chat keeps it when its
+  // session id arrives even though the provider-wide key is not inherited.
+  const pickedPermissionModeRef = useRef<PermissionMode | null>(null);
+  const permissionSessionIdRef = useRef<string | null>(selectedSession?.id ?? null);
   // The provider the composer sends under. Held here rather than read from
   // storage per render because switching it has to reset the model menu, the
   // permission mode and the session in one commit.
@@ -410,12 +429,35 @@ export function useChatProviderState({ selectedSession, selectedProject: _select
     // only receives its session id after the first send, so without this the
     // mode chosen beforehand would snap back to the default as soon as the
     // session id appears.
-    const providerSavedMode = localStorage.getItem(`permissionMode-last-${provider}`) as PermissionMode | null;
+    // The pick follows a new chat into its first session id, not into another conversation.
+    const sessionId = selectedSession?.id ?? null;
+    if (permissionSessionIdRef.current && permissionSessionIdRef.current !== sessionId) {
+      pickedPermissionModeRef.current = null;
+    }
+    // A new chat's first session id arrived: store the pick for that session,
+    // so returning to it later (or reloading) keeps the mode.
+    if (
+      paneId
+      && !permissionSessionIdRef.current
+      && sessionId
+      && pickedPermissionModeRef.current
+      && !localStorage.getItem(`permissionMode-${sessionId}`)
+    ) {
+      localStorage.setItem(`permissionMode-${sessionId}`, pickedPermissionModeRef.current);
+    }
+    permissionSessionIdRef.current = sessionId;
+    const storedProviderMode = localStorage.getItem(`permissionMode-last-${provider}`) as PermissionMode | null;
+    // A pane's chat takes the provider-wide choice only from this view, or
+    // when it is not "bypass": skipping approvals must be chosen per pane.
+    const providerSavedMode = paneId
+      ? (pickedPermissionModeRef.current
+        ?? (storedProviderMode === 'bypassPermissions' ? null : storedProviderMode))
+      : storedProviderMode;
     const savedMode = [sessionSavedMode, providerSavedMode].find(
       (mode): mode is PermissionMode => Boolean(mode && validModes.includes(mode)),
     );
     setPermissionMode(savedMode ?? getDefaultPermissionModeForProvider(provider));
-  }, [selectedSession?.id, provider, getDefaultPermissionModeForProvider, getPermissionModesForProvider]);
+  }, [selectedSession?.id, provider, paneId, getDefaultPermissionModeForProvider, getPermissionModesForProvider]);
 
   useEffect(() => {
     if (!selectedSession?.__provider || selectedSession.__provider === provider) {
@@ -423,11 +465,14 @@ export function useChatProviderState({ selectedSession, selectedProject: _select
     }
 
     setProvider(selectedSession.__provider);
-    writeSelectedProvider(selectedSession.__provider);
-  }, [provider, selectedSession]);
+    if (isFocusedPane) {
+      writeSelectedProvider(selectedSession.__provider);
+    }
+  }, [isFocusedPane, provider, selectedSession]);
 
   const selectPermissionMode = useCallback((nextMode: PermissionMode) => {
     setPermissionMode(nextMode);
+    pickedPermissionModeRef.current = nextMode;
 
     // Persist per provider as well as per session: a brand-new chat has no
     // session id yet, and the per-provider key keeps the choice sticky when

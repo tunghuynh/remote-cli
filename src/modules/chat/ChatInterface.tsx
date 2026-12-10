@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ArrowDownIcon } from 'lucide-react';
 
@@ -56,7 +56,22 @@ type ChatInterfaceProps = {
   onTaskClick?: (...args: unknown[]) => void;
   onShowAllTasks?: (() => void) | null;
   sessionStore?: SessionStore;
+  /**
+   * False for a split pane that is on screen but not focused: it leaves the
+   * palette, the global provider and Escape to the focused pane. Default true.
+   */
+  isFocusedPane?: boolean;
+  /** Set for a chat in a split pane: scopes its new-chat draft and turns on the pane rules. */
+  paneId?: string;
+  /**
+   * Called when the user points at or types into this chat. Not on focus
+   * alone: a panel that focuses itself (a question from the agent) must not
+   * steal the focused pane.
+   */
+  onActivatePane?: () => void;
 };
+
+const NO_PALETTE_OPS = {};
 
 /**
  * Used by the project-workspace module (via the chat barrel) to render a
@@ -80,7 +95,11 @@ function ChatInterface({
   newSessionTrigger,
   onShowAllTasks,
   sessionStore: injectedSessionStore,
+  isFocusedPane = true,
+  paneId,
+  onActivatePane,
 }: ChatInterfaceProps) {
+  const rootRef = useRef<HTMLDivElement>(null);
   const { tasksEnabled, isTaskMasterInstalled } = useTasksSettings();
   const { subscribe } = useWebSocket();
   const { t } = useTranslation('chat');
@@ -136,6 +155,8 @@ function ChatInterface({
   } = useChatProviderState({
     selectedSession,
     selectedProject,
+    isFocusedPane,
+    paneId,
   });
 
   const {
@@ -185,6 +206,7 @@ function ChatInterface({
     statusCheckSentAtRef,
     lastSeqRef,
     sessionStore,
+    provider,
   });
 
   // Permission prompts are kept per session by the ingestion core; this view
@@ -270,6 +292,7 @@ function ChatInterface({
     beginEditMessage,
     cancelEditMessage,
   } = useChatComposerState({
+    paneId,
     selectedProject,
     selectedSession,
     currentSessionId,
@@ -316,6 +339,7 @@ function ChatInterface({
   useChatRealtimeHandlers({
     ingestion,
     isActive,
+    isFocusedView: isFocusedPane,
     selectedSession,
     currentSessionId,
     setTokenBudget,
@@ -342,7 +366,8 @@ function ChatInterface({
     });
   }, [setInput, textareaRef]);
 
-  usePaletteOpsRegister({ insertComposerText });
+  const paletteOps = useMemo(() => ({ insertComposerText }), [insertComposerText]);
+  usePaletteOpsRegister(isFocusedPane ? paletteOps : NO_PALETTE_OPS);
 
   useEffect(() => {
     if (!canAbortSession) {
@@ -353,6 +378,19 @@ function ChatInterface({
       if (event.key !== 'Escape' || event.repeat || event.defaultPrevented) {
         return;
       }
+      // Escape stops the run of the focused pane only. Among split panes it
+      // also needs the keyboard focus inside that pane (or nowhere): focus
+      // moved by a URL change alone never makes Escape stop another pane's run.
+      if (!isFocusedPane) {
+        return;
+      }
+      if (paneId) {
+        const activeElement = document.activeElement;
+        const focusIsNowhere = !activeElement || activeElement === document.body;
+        if (!focusIsNowhere && !rootRef.current?.contains(activeElement)) {
+          return;
+        }
+      }
 
       event.preventDefault();
       handleAbortSession();
@@ -362,7 +400,7 @@ function ChatInterface({
     return () => {
       document.removeEventListener('keydown', handleGlobalEscape, { capture: true });
     };
-  }, [canAbortSession, handleAbortSession]);
+  }, [canAbortSession, handleAbortSession, isFocusedPane, paneId]);
 
   /**
    * Branches the conversation into a new session that ends at this message,
@@ -470,7 +508,12 @@ function ChatInterface({
 
   return (
     <PermissionContext.Provider value={permissionContextValue}>
-      <div className="flex h-full min-h-0 flex-col">
+      <div
+        ref={rootRef}
+        className="flex h-full min-h-0 flex-col"
+        onPointerDownCapture={onActivatePane}
+        onKeyDownCapture={onActivatePane}
+      >
         <MarkdownWorkspaceContext.Provider value={markdownWorkspaceValue}>
           <TranscriptSessionContext.Provider value={transcriptSessionValue}>
             <ChatMessagesPane

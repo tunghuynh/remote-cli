@@ -32,7 +32,15 @@ import { useFileMentions } from '@/modules/chat/hooks/useFileMentions';
 import { useInputHistory } from '@/modules/chat/hooks/useInputHistory';
 import { useSlashCommands } from '@/modules/chat/hooks/useSlashCommands';
 
+/** Draft scope of a chat with no session yet: per project, and per pane when the chat lives in a split pane. */
+const newChatDraftScope = (projectId: string | null | undefined, paneId?: string): string | null => {
+  if (!projectId) return null;
+  return paneId ? `project:${projectId}#${paneId}` : `project:${projectId}`;
+};
+
 type UseChatComposerStateArgs = {
+  /** Set for a chat in a split pane: two new chats in one project keep separate drafts. */
+  paneId?: string;
   selectedProject: Project | null;
   selectedSession: ProjectSession | null;
   currentSessionId: string | null;
@@ -224,6 +232,7 @@ function isSoftKeyboardEnvironment(): boolean {
 
 /** The composer's input state machine — text, drafts, sending, queueing and the keyboard handling around them; used by ChatInterface. */
 export function useChatComposerState({
+  paneId,
   selectedProject,
   selectedSession,
   currentSessionId,
@@ -274,7 +283,7 @@ export function useChatComposerState({
       return { scope: null, value: '' };
     }
     const initialScope = selectedSession?.id || currentSessionId
-      || (selectedProject ? `project:${selectedProject.projectId}` : null);
+      || newChatDraftScope(selectedProject?.projectId, paneId);
     return {
       scope: initialScope,
       value: initialScope ? readDraftText(initialScope) : '',
@@ -306,7 +315,7 @@ export function useChatComposerState({
   // The chat scope a draft belongs to: the open session, or the project for a
   // chat that has not been sent yet and so has no session id. Drafts used to be
   // keyed by project alone, so every session in a project shared one draft.
-  const draftScope = sessionKey ?? (selectedProjectId ? `project:${selectedProjectId}` : null);
+  const draftScope = sessionKey ?? newChatDraftScope(selectedProjectId, paneId);
   const draftScopeRef = useRef(draftScope);
   draftScopeRef.current = draftScope;
   // Composition is tracked on `window` in the capture phase rather than on the textarea, so a
