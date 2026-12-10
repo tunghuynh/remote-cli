@@ -24,6 +24,7 @@ type ProjectMainState = Pick<
   | 'externalMessageUpdate'
   | 'newSessionTrigger'
   | 'registerOptimisticSession'
+  | 'resolveSession'
   | 'handleProjectSelect'
   | 'refreshProjectsSilently'
   | 'renameSession'
@@ -53,6 +54,8 @@ type ProjectsStateProviderProps = {
   subscribe: (listener: (event: ServerEvent) => void) => () => void;
   isMobile: boolean;
   isSessionProcessing: IsSessionProcessing;
+  /** Sessions on screen in a chat pane; they get no attention mark. */
+  visibleSessionIds?: ReadonlySet<string>;
 };
 
 const ProjectSidebarContext = createContext<ProjectSidebarState | null>(null);
@@ -69,6 +72,7 @@ export function ProjectsStateProvider({
   subscribe,
   isMobile,
   isSessionProcessing,
+  visibleSessionIds,
 }: ProjectsStateProviderProps) {
   const state = useProjectsState({
     sessionId,
@@ -76,6 +80,7 @@ export function ProjectsStateProvider({
     subscribe,
     isMobile,
     isSessionProcessing,
+    visibleSessionIds,
   });
 
   // The project list the id lookup below reads; kept in a ref so `openNewChat` stays stable while the list changes.
@@ -109,6 +114,7 @@ export function ProjectsStateProvider({
       externalMessageUpdate: state.externalMessageUpdate,
       newSessionTrigger: state.newSessionTrigger,
       registerOptimisticSession: state.registerOptimisticSession,
+      resolveSession: state.resolveSession,
       handleProjectSelect: state.handleProjectSelect,
       refreshProjectsSilently: state.refreshProjectsSilently,
       renameSession: state.renameSession,
@@ -123,6 +129,7 @@ export function ProjectsStateProvider({
       state.refreshProjectsSilently,
       state.registerOptimisticSession,
       state.renameSession,
+      state.resolveSession,
       state.selectedProject,
       state.selectedSession,
       state.setActiveTab,

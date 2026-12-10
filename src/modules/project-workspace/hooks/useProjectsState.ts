@@ -20,6 +20,11 @@ type UseProjectsStateArgs = {
   subscribe: (listener: (event: ServerEvent) => void) => () => void;
   isMobile: boolean;
   isSessionProcessing: IsSessionProcessing;
+  /**
+   * Sessions currently on screen in a chat pane. Like the selected session,
+   * they never get an unread/attention mark.
+   */
+  visibleSessionIds?: ReadonlySet<string>;
 };
 
 /**
@@ -56,6 +61,17 @@ type RegisterOptimisticSessionArgs = {
   summary?: string | null;
 };
 
+type RegisterOptimisticSessionOptions = {
+  /** false = only add the session to `projects`; leave the current selection alone. Default true. */
+  select?: boolean;
+};
+
+/** A session together with the project that owns it (`session.__projectId === project.projectId`). */
+export type ResolvedSession = {
+  project: Project;
+  session: ProjectSession;
+};
+
 /**
  * Shape of `GET /api/providers/sessions/:sessionId` — the authoritative
  * session → owning-project resolution used when a `/session/<id>` URL points
@@ -77,6 +93,8 @@ type SessionDetailsApiPayload = {
     } | null;
   };
 };
+
+type SessionDetails = NonNullable<SessionDetailsApiPayload['data']>;
 
 type ProjectSessionPage = Pick<Project, 'sessions' | 'sessionMeta'>;
 
@@ -393,12 +411,15 @@ const readPersistedTab = (): AppTab => {
   return 'chat';
 };
 
+const EMPTY_SESSION_ID_SET: ReadonlySet<string> = new Set();
+
 export function useProjectsState({
   sessionId,
   navigate,
   subscribe,
   isMobile,
   isSessionProcessing,
+  visibleSessionIds = EMPTY_SESSION_ID_SET,
 }: UseProjectsStateArgs) {
   const [projects, setProjects] = useState<Project[]>([]);
   const [selectedProject, setSelectedProject] = useState<Project | null>(null);
@@ -481,6 +502,11 @@ export function useProjectsState({
    */
   const projectsRequestIdRef = useRef(0);
 
+  const visibleSessionIdsRef = useRef(visibleSessionIds);
+  visibleSessionIdsRef.current = visibleSessionIds;
+  const sessionDetailsCacheRef = useRef(new Map<string, SessionDetails>());
+  const sessionDetailsInFlightRef = useRef(new Map<string, Promise<SessionDetails | null>>());
+
   useEffect(() => {
     sessionLookupRef.current = null;
   }, [sessionId]);
@@ -491,7 +517,7 @@ export function useProjectsState({
     }
 
     const viewedSessionId = selectedSessionRef.current?.id ?? sessionId ?? null;
-    if (targetSessionId === viewedSessionId) {
+    if (targetSessionId === viewedSessionId || visibleSessionIdsRef.current.has(targetSessionId)) {
       return;
     }
 
@@ -612,7 +638,7 @@ export function useProjectsState({
     provider,
     project,
     summary,
-  }: RegisterOptimisticSessionArgs) => {
+  }: RegisterOptimisticSessionArgs, { select = true }: RegisterOptimisticSessionOptions = {}) => {
     if (!newSessionId || !project?.projectId) {
       return;
     }
@@ -665,12 +691,141 @@ export function useProjectsState({
       );
     });
 
+    if (!select) {
+      return;
+    }
+
     setSelectedSession((previousSession) => (
       previousSession?.id === newSessionId
         ? { ...previousSession, ...optimisticSession }
         : optimisticSession
     ));
   }, []);
+
+  /** Drops cached lookups for a session (by requested id or canonical id) after it changed. */
+  const forgetSessionDetails = useCallback((targetSessionId: string) => {
+    for (const [key, details] of sessionDetailsCacheRef.current) {
+      if (key === targetSessionId || details.sessionId === targetSessionId) {
+        sessionDetailsCacheRef.current.delete(key);
+      }
+    }
+  }, []);
+
+  /**
+   * `GET /api/providers/sessions/:id` with one request in flight per id. The
+   * result is cached (a failed or empty lookup is not); `useCache: false`
+   * always asks the server but still shares an in-flight request and refreshes
+   * the cache.
+   */
+  const lookupSessionDetails = useCallback(async (
+    targetSessionId: string,
+    { useCache = true }: { useCache?: boolean } = {},
+  ): Promise<SessionDetails | null> => {
+    const cached = useCache ? sessionDetailsCacheRef.current.get(targetSessionId) : undefined;
+    if (cached) {
+      return cached;
+    }
+    const inFlight = sessionDetailsInFlightRef.current.get(targetSessionId);
+    if (inFlight) {
+      return inFlight;
+    }
+
+    const request = (async (): Promise<SessionDetails | null> => {
+      try {
+        const response = await api.sessionDetails(targetSessionId);
+        if (!response.ok) {
+          return null;
+        }
+        const payload = (await response.json()) as SessionDetailsApiPayload;
+        const details = payload.data ?? null;
+        if (details) {
+          sessionDetailsCacheRef.current.set(targetSessionId, details);
+        }
+        return details;
+      } catch (error) {
+        console.error(`Error resolving session ${targetSessionId}:`, error);
+        return null;
+      }
+    })();
+
+    sessionDetailsInFlightRef.current.set(targetSessionId, request);
+    try {
+      return await request;
+    } finally {
+      sessionDetailsInFlightRef.current.delete(targetSessionId);
+    }
+  }, []);
+
+  /**
+   * Finds a session and its owning project without touching the selection:
+   * first in the loaded project pages, then through the backend lookup.
+   * Returns null when the owner is unknown — it never guesses the currently
+   * selected project. When the lookup reports a provider-native alias, the
+   * returned session carries the canonical id.
+   */
+  const resolveSession = useCallback(async (targetSessionId: string): Promise<ResolvedSession | null> => {
+    if (!targetSessionId) {
+      return null;
+    }
+
+    for (const project of projectsRef.current) {
+      const match = project.sessions?.find((session) => session.id === targetSessionId);
+      if (match) {
+        return {
+          project,
+          session: { ...normalizeSessionProvider(match), __projectId: project.projectId },
+        };
+      }
+    }
+
+    const details = await lookupSessionDetails(targetSessionId);
+    const resolvedProjectId = details?.project?.projectId;
+    if (!details || !resolvedProjectId) {
+      return null;
+    }
+
+    const canonicalId =
+      typeof details.sessionId === 'string' && details.sessionId ? details.sessionId : targetSessionId;
+    // An alias whose canonical session is loaded: return the loaded object.
+    if (canonicalId !== targetSessionId) {
+      for (const project of projectsRef.current) {
+        const match = project.sessions?.find((session) => session.id === canonicalId);
+        if (match) {
+          return {
+            project,
+            session: { ...normalizeSessionProvider(match), __projectId: project.projectId },
+          };
+        }
+      }
+    }
+
+    const project: Project = projectsRef.current.find((candidate) => candidate.projectId === resolvedProjectId)
+      // Owning project is not in the active project list (e.g. archived):
+      // synthesize a minimal entry so the chat view still gets its paths.
+      ?? {
+        projectId: resolvedProjectId,
+        path: details.project?.path ?? details.project?.fullPath ?? '',
+        fullPath: details.project?.fullPath ?? details.project?.path ?? '',
+        displayName: details.project?.displayName ?? '',
+        isStarred: Boolean(details.project?.isStarred),
+        sessions: [],
+        sessionMeta: { hasMore: false, total: 0 },
+      };
+    return {
+      project,
+      session: {
+        id: canonicalId,
+        summary: details.summary ?? '',
+        createdAt: details.createdAt ?? undefined,
+        lastActivity: details.lastActivity ?? undefined,
+        __provider:
+          typeof details.provider === 'string' && details.provider.trim()
+            ? (details.provider as LLMProvider)
+            : readSelectedProvider(),
+        __projectId: resolvedProjectId,
+      },
+    };
+  }, [lookupSessionDetails]);
 
   // Hydrates TaskMaster details for the given `projectId`. The project
   // identifier comes directly from the DB-driven /api/projects response.
@@ -866,6 +1021,7 @@ export function useProjectsState({
       if (!upsert.sessionId || !upsert.session) {
         return;
       }
+      forgetSessionDetails(upsert.sessionId);
 
       // The transcript of the currently viewed session changed on disk while
       // no run is active here (e.g. edited from another client or the CLI):
@@ -962,7 +1118,7 @@ export function useProjectsState({
     };
 
     return subscribe(handleEvent);
-  }, [isSessionProcessing, markSessionAttention, navigate, refreshProjectsSilently, sessionId, subscribe]);
+  }, [forgetSessionDetails, isSessionProcessing, markSessionAttention, navigate, refreshProjectsSilently, sessionId, subscribe]);
 
   useEffect(() => {
     return () => {
@@ -976,6 +1132,12 @@ export function useProjectsState({
   useEffect(() => {
     clearSessionAttention(selectedSession?.id ?? sessionId ?? null);
   }, [clearSessionAttention, selectedSession?.id, sessionId]);
+
+  useEffect(() => {
+    for (const visibleId of visibleSessionIds) {
+      clearSessionAttention(visibleId);
+    }
+  }, [clearSessionAttention, visibleSessionIds]);
 
   useEffect(() => {
     if (sessionId || selectedProject || projects.length !== 1) {
@@ -1024,16 +1186,9 @@ export function useProjectsState({
     sessionLookupRef.current = sessionId;
 
     void (async () => {
-      let details: SessionDetailsApiPayload['data'] | null = null;
-      try {
-        const response = await api.sessionDetails(sessionId);
-        if (response.ok) {
-          const payload = (await response.json()) as SessionDetailsApiPayload;
-          details = payload.data ?? null;
-        }
-      } catch (error) {
-        console.error(`Error resolving session ${sessionId}:`, error);
-      }
+      // Always ask the server here (a rename or delete may have happened since
+      // the last visit); only an in-flight request is shared.
+      const details = await lookupSessionDetails(sessionId, { useCache: false });
 
       // The user navigated elsewhere while the lookup was in flight.
       if (sessionIdRef.current !== sessionId) {
@@ -1112,7 +1267,7 @@ export function useProjectsState({
           : resolvedSession,
       );
     })();
-  }, [navigate, sessionId, projects, selectedProject, selectedSession?.id, selectedSession?.__provider]);
+  }, [lookupSessionDetails, navigate, sessionId, projects, selectedProject, selectedSession?.id, selectedSession?.__provider]);
 
   const handleProjectSelect = useCallback(
     (project: Project) => {
@@ -1178,6 +1333,7 @@ export function useProjectsState({
   const handleSessionDelete = useCallback(
     (sessionIdToDelete: string) => {
       clearSessionAttention(sessionIdToDelete);
+      forgetSessionDetails(sessionIdToDelete);
 
       if (selectedSession?.id === sessionIdToDelete) {
         setSelectedSession(null);
@@ -1188,7 +1344,7 @@ export function useProjectsState({
         prevProjects.map((project) => removeSessionFromProject(project, sessionIdToDelete)),
       );
     },
-    [clearSessionAttention, navigate, selectedSession?.id],
+    [clearSessionAttention, forgetSessionDetails, navigate, selectedSession?.id],
   );
 
   const handleSidebarRefresh = useCallback(async () => {
@@ -1278,6 +1434,7 @@ export function useProjectsState({
     if (!trimmed) {
       return false;
     }
+    forgetSessionDetails(sessionIdToRename);
 
     const response = await api.renameSession(sessionIdToRename, trimmed);
     if (!response.ok) {
@@ -1310,7 +1467,7 @@ export function useProjectsState({
     });
 
     return true;
-  }, []);
+  }, [forgetSessionDetails]);
 
   const loadMoreProjectSessions = useCallback(async (projectId: string) => {
     const project = projects.find((candidate) => candidate.projectId === projectId);
@@ -1429,6 +1586,7 @@ export function useProjectsState({
     fetchProjects,
     refreshProjectsSilently,
     registerOptimisticSession,
+    resolveSession,
     sidebarSharedProps,
     handleProjectSelect,
     handleSessionSelect,
