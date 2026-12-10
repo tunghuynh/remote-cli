@@ -317,6 +317,9 @@ A live picture of what is running **anywhere on the machine**, in the sidebar's 
 ### 💬 Interactive Chat & Diff Inspection
 Real-time response streaming, syntax-highlighted code blocks, unified diff viewers, and collapsible tool executions give you complete transparency into what the agent is doing.
 
+### 🪟 Split Chat Panes
+Follow two to four chats at once. On a desktop window, the switcher in the chat tab's header picks a layout: one chat, two or three side by side, or two by two. Each pane has its own project and session, so the panes can span projects. **Open in new pane** in a session's menu in the sidebar puts that session in another pane. The focused pane is the one the address bar and the sidebar follow. On a phone, and in a narrow window, one pane shows at a time, with a bar of chips to switch between them. The layout is remembered on each device. Details: [docs/architecture/09-split-chat-panes.md](docs/architecture/09-split-chat-panes.md).
+
 ### 💻 Integrated Terminal (xterm.js)
 Open full terminal sessions directly in the browser to run builds, test suites, or git operations alongside your agent conversations.
 

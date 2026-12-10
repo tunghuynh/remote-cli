@@ -3,8 +3,8 @@
 ## In one paragraph
 
 Every transcript this tab has opened lives in one `Map<sessionId, SessionSlot>` inside
-`useSessionStore` — a single instance, created by `ChatInterface` and alive for as long as the
-workspace is. A slot holds two arrays — `serverMessages` (what REST returned) and
+`useSessionStore` — a single instance, created by `WorkspaceMain` and passed to every chat view,
+so it lives as long as the workspace does. A standalone `ChatInterface` creates its own. A slot holds two arrays — `serverMessages` (what REST returned) and
 `realtimeMessages` (what the socket delivered since) — plus a cached `merged` array that is
 what actually renders. History is paginated from the *newest* row backwards: opening a session
 fetches the last 20 rows, scrolling up prepends 20 more. On the server those pages are sliced
@@ -163,7 +163,7 @@ These eleven names are the whole surface `useSessionStore` returns. There is no 
 | `fetchFromServer(sessionId, {limit, offset, canRequest})` | Replaces `serverMessages` with one page. `limit: null` means the whole transcript. Sets `total`/`hasMore`/`offset`/`fetchedAt`, prunes realtime. | Session open, "Load all", search jump, `loadFullTranscript`. |
 | `fetchMore(sessionId, {limit, canRequest})` | Fetches the page at `slot.offset` and prepends it via `mergeOlderServerPage`. Returns `{slot, prependedCount}`. | `loadOlderMessages` on scroll-to-top. |
 | `refreshLatestFromServer(sessionId, {limit, canRequest})` | Re-fetches the newest page and stitches it onto the cached suffix without refetching the transcript. Returns `{slot, applied, changed, deferred}`. | Only `latestRefreshExecutorRef`, i.e. everything routed through `requestLatestMessages`: `complete`, websocket reconnect, external update, stale re-activation. |
-| `appendRealtime(sessionId, msg)` | Pushes one row onto `realtimeMessages`, re-stamping `sessionId` if the frame disagreed. Trims to `MAX_REALTIME_MESSAGES`. | `useChatRealtimeHandlers`, from its catch-all branch, plus three explicit calls. See the note below the table. |
+| `appendRealtime(sessionId, msg)` | Pushes one row onto `realtimeMessages`, re-stamping `sessionId` if the frame disagreed. Trims to `MAX_REALTIME_MESSAGES`. | `RealtimeIngestionCore` (its generic route and `protocol_error`), and `useChatSessionState` (the optimistic user echo). See the note below the table. |
 | `updateStreaming(sessionId, accumulatedText, provider)` | Creates or rewrites the row with id `__streaming_<sessionId>` and `kind: 'stream_delta'`. | The 100 ms stream flush timer, and the final flush on `stream_end` and on `complete` when text is still buffered. |
 | `finalizeStreaming(sessionId)` | Rewrites that row to `kind: 'text'`, `role: 'assistant'` with a fresh random id. No-op if there is no placeholder. | `stream_end`, and `complete` when a buffer is still pending. |
 | `truncateAt(sessionId, anchorId)` | Cuts `serverMessages` at the row whose `transcriptAnchorId` matches, clears `realtimeMessages` except the newest row tagged `replacesAnchorId === anchorId`, and stamps that survivor with `replacesAfterRowCount = cutIndex`. Sets `total` and `offset` to the surviving row count. | The `history_truncated` frame. |
@@ -177,15 +177,16 @@ These eleven names are the whole surface `useSessionStore` returns. There is no 
 request computes its offset *after* any in-flight tail refresh has landed. Every request
 carries `AbortSignal.timeout(SESSION_HISTORY_REQUEST_TIMEOUT_MS)`.
 
-**Which frames reach `appendRealtime`.** `useChatRealtimeHandlers` dispatches in three stages,
-and only the last one appends. Stage one handles and returns on the control frames
+**Which frames reach `appendRealtime`.** `RealtimeIngestionCore.ingest` (one per workspace,
+see [the realtime stream](./02-realtime-stream.md)) dispatches in three stages, and only the
+last one appends. Stage one handles and returns on the control frames
 (`websocket_reconnected`, `history_truncated`, `chat_subscribed`, `session_upserted`,
 `loading_progress`, `scheduled_messages_changed`) and on `protocol_error`, which appends a
 synthetic `error` row of its own.
-Stage two handles and returns on `stream_delta` and `stream_end`; `stream_delta` also appends
-the raw frame, but *only* for a session that is not the one being viewed, so switching to it
-later shows the partial reply. Stage three appends everything left except `complete`, `status`,
-`permission_request`, `permission_resolved` and `permission_cancelled`. Separately,
+Stage two handles and returns on `stream_delta` and `stream_end`. Deltas go to that session's
+buffer, which is published to the store every 100 ms, so a background session's reply is
+stored the same way as the viewed one's. Stage three appends everything left except `complete`,
+`status`, `permission_request`, `permission_resolved` and `permission_cancelled`. Separately,
 `useChatSessionState` appends the optimistic user echo from `addMessage` and from the
 `pendingUserMessage` flush.
 
@@ -547,9 +548,10 @@ of ~1 GB with seven thousand.
   `removeOptimisticUserEchoes` starts scanning at that index, so an earlier turn with the same
   words ("yes", "continue", the typo being corrected) cannot retire the message the user just
   sent. `truncateAt` is the only place that knows how much history survived, so it stamps it.
-- **`stream_delta` is handled twice.** For the viewed session the text is accumulated in a ref
-  and flushed through `updateStreaming` every 100 ms; for a *non-viewed* session the raw frame
-  is also `appendRealtime`d, so switching to it later shows the partial reply.
+- **`stream_delta` is buffered per session, for every session.** Each session's text is
+  accumulated in the core's own buffer and flushed through `updateStreaming` every 100 ms,
+  whether or not that session is on screen. Raw deltas are not appended, so a background reply
+  shows as one growing row, not one row per delta.
 - **A dropped realtime row is silent.** `MAX_REALTIME_MESSAGES = 500` trims from the front. On
   a very long run the earliest live rows disappear from `realtimeMessages` — they come back
   from the tail refresh that follows `complete`.
