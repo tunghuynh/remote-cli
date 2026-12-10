@@ -6,6 +6,7 @@ import { describe, test } from 'vitest';
 import {
   createDefaultPaneLayout,
   MIN_COL_FRACTION,
+  moveColumnBoundary,
   normalizeColSizes,
   paneLayoutReducer,
   selectFocusedPane,
@@ -225,4 +226,21 @@ test('selectPaneSessionIds lists the non-null sessions', () => {
   let state = paneLayoutReducer(createDefaultPaneLayout(), { type: 'setPreset', preset: 'cols3' });
   state = withSessions(state, [['p', 'a'], ['p', null], ['p', 'c']]);
   assert.deepEqual([...selectPaneSessionIds(state)].sort(), ['a', 'c']);
+});
+
+describe('moveColumnBoundary', () => {
+  test('moves only the two neighbouring columns', () => {
+    const next = moveColumnBoundary([0.3, 0.4, 0.3], 0, 0.5);
+    assert.ok(Math.abs(next[0]! - 0.5) < 1e-9);
+    assert.ok(Math.abs(next[1]! - 0.2) < 1e-9);
+    assert.equal(next[2], 0.3);
+  });
+
+  test('keeps both columns at least the minimum width', () => {
+    const left = moveColumnBoundary([0.5, 0.5], 0, 0);
+    assert.ok(Math.abs(left[0]! - MIN_COL_FRACTION) < 1e-9);
+    const right = moveColumnBoundary([0.5, 0.5], 0, 1);
+    assert.ok(Math.abs(right[1]! - MIN_COL_FRACTION) < 1e-9);
+    assert.ok(Math.abs(right[0]! + right[1]! - 1) < 1e-9);
+  });
 });

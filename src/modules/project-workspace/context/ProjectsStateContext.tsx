@@ -22,6 +22,7 @@ type ProjectMainState = Pick<
   | 'isLoadingProjects'
   | 'openSettings'
   | 'externalMessageUpdate'
+  | 'sessionTranscriptUpdates'
   | 'newSessionTrigger'
   | 'registerOptimisticSession'
   | 'resolveSession'
@@ -47,6 +48,12 @@ type ProjectActiveSessionState = {
   activeSessionId: string | null;
 };
 
+/**
+ * The loaded project list, on its own: every session upsert changes it, and
+ * only the split chat area (which resolves each pane from it) should wake.
+ */
+type ProjectListState = Pick<ProjectsState, 'projects'>;
+
 type ProjectsStateProviderProps = {
   children: ReactNode;
   sessionId?: string;
@@ -56,6 +63,8 @@ type ProjectsStateProviderProps = {
   isSessionProcessing: IsSessionProcessing;
   /** Sessions on screen in a chat pane; they get no attention mark. */
   visibleSessionIds?: ReadonlySet<string>;
+  onSessionRemoved?: (sessionId: string) => void;
+  onProjectRemoved?: (projectId: string) => void;
 };
 
 const ProjectSidebarContext = createContext<ProjectSidebarState | null>(null);
@@ -63,6 +72,7 @@ const ProjectMainContext = createContext<ProjectMainState | null>(null);
 const ProjectCommandContext = createContext<ProjectCommandState | null>(null);
 const ProjectEffectsContext = createContext<ProjectEffectsState | null>(null);
 const ProjectActiveSessionContext = createContext<ProjectActiveSessionState | null>(null);
+const ProjectListContext = createContext<ProjectListState | null>(null);
 
 /** Rendered by ProjectWorkspaceRoute to own the workspace's project and session state and expose it through this module's context hooks. */
 export function ProjectsStateProvider({
@@ -73,6 +83,8 @@ export function ProjectsStateProvider({
   isMobile,
   isSessionProcessing,
   visibleSessionIds,
+  onSessionRemoved,
+  onProjectRemoved,
 }: ProjectsStateProviderProps) {
   const state = useProjectsState({
     sessionId,
@@ -81,6 +93,8 @@ export function ProjectsStateProvider({
     isMobile,
     isSessionProcessing,
     visibleSessionIds,
+    onSessionRemoved,
+    onProjectRemoved,
   });
 
   // The project list the id lookup below reads; kept in a ref so `openNewChat` stays stable while the list changes.
@@ -112,6 +126,7 @@ export function ProjectsStateProvider({
       isLoadingProjects: state.isLoadingProjects,
       openSettings: state.openSettings,
       externalMessageUpdate: state.externalMessageUpdate,
+      sessionTranscriptUpdates: state.sessionTranscriptUpdates,
       newSessionTrigger: state.newSessionTrigger,
       registerOptimisticSession: state.registerOptimisticSession,
       resolveSession: state.resolveSession,
@@ -132,6 +147,7 @@ export function ProjectsStateProvider({
       state.resolveSession,
       state.selectedProject,
       state.selectedSession,
+      state.sessionTranscriptUpdates,
       state.setActiveTab,
       state.setSidebarOpen,
     ],
@@ -169,7 +185,10 @@ export function ProjectsStateProvider({
     [sessionId, state.selectedSession?.id],
   );
 
+  const listState = useMemo<ProjectListState>(() => ({ projects: state.projects }), [state.projects]);
+
   return (
+    <ProjectListContext.Provider value={listState}>
     <ProjectEffectsContext.Provider value={effectsState}>
       <ProjectCommandContext.Provider value={commandState}>
         <ProjectMainContext.Provider value={mainState}>
@@ -181,6 +200,7 @@ export function ProjectsStateProvider({
         </ProjectMainContext.Provider>
       </ProjectCommandContext.Provider>
     </ProjectEffectsContext.Provider>
+    </ProjectListContext.Provider>
   );
 }
 
@@ -212,4 +232,8 @@ export function useProjectActiveSessionState(): ProjectActiveSessionState {
     useContext(ProjectActiveSessionContext),
     'useProjectActiveSessionState',
   );
+}
+
+export function useProjectList(): ProjectListState {
+  return useRequiredProjectContext(useContext(ProjectListContext), 'useProjectList');
 }

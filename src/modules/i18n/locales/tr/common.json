@@ -275,5 +275,22 @@
     "loadError": "Ana makine listesi yüklenemedi. Liste yüklendiğinde seçili ana makine sekmesi geri gelecek.",
     "retry": "Tekrar dene",
     "openLocal": "Local'i aç"
+  },
+  "splitPanes": {
+    "layoutLabel": "Sohbet düzeni",
+    "presets": {
+      "single": "Tek sohbet",
+      "cols2": "İki sütun",
+      "cols3": "Üç sütun",
+      "grid2x2": "2 × 2 ızgara"
+    },
+    "closePane": "Paneli kapat",
+    "sessionNotFound": "Oturum bulunamadı",
+    "loadingSession": "Oturum yükleniyor…",
+    "emptyPane": "Bu panelde sohbet yok",
+    "newChat": "Yeni sohbet",
+    "needsApproval": "Onay bekleniyor",
+    "running": "Çalışıyor",
+    "resizeColumns": "Sütunları yeniden boyutlandır"
   }
 }

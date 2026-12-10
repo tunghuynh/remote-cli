@@ -108,6 +108,7 @@ type PaneSpec = {
   session: ProjectSession | null;
   isFocusedPane?: boolean;
   paneId?: string;
+  draftPaneId?: string | null;
   onActivatePane?: () => void;
   newSessionTrigger?: number;
 };
@@ -148,6 +149,7 @@ function Workspace({ panes }: { panes: PaneSpec[] }) {
             sessionStore={sessionStore}
             isFocusedPane={pane.isFocusedPane}
             paneId={pane.paneId}
+            draftPaneId={pane.draftPaneId}
             onActivatePane={pane.onActivatePane}
             newSessionTrigger={pane.newSessionTrigger}
           />
@@ -369,6 +371,17 @@ describe('several chat views', () => {
     assert.equal(textareaIn('b').value, 'second');
     assert.equal(readDraftText('project:proj-a#pane-1'), 'first');
     assert.equal(readDraftText('project:proj-a#pane-2'), 'second');
+  });
+
+  test('a pane told to use the plain draft keeps the project\'s draft from before the split', () => {
+    renderPanes([
+      { key: 'a', project: projectA, session: null, isFocusedPane: true, paneId: 'pane-1', draftPaneId: null },
+      { key: 'b', project: projectA, session: null, isFocusedPane: false, paneId: 'pane-2', draftPaneId: 'pane-2' },
+    ]);
+    fireEvent.change(textareaIn('a'), { target: { value: 'kept' } });
+    fireEvent.change(textareaIn('b'), { target: { value: 'own' } });
+    assert.equal(readDraftText('project:proj-a'), 'kept');
+    assert.equal(readDraftText('project:proj-a#pane-2'), 'own');
   });
 
   test('sending from one new chat leaves the other pane\'s draft alone', async () => {

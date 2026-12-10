@@ -452,5 +452,22 @@
     "loadError": "No se pudo cargar la lista de hosts. La pestaña del host seleccionado volverá cuando se cargue la lista.",
     "retry": "Reintentar",
     "openLocal": "Abrir Local"
+  },
+  "splitPanes": {
+    "layoutLabel": "Diseño del chat",
+    "presets": {
+      "single": "Un chat",
+      "cols2": "Dos columnas",
+      "cols3": "Tres columnas",
+      "grid2x2": "Cuadrícula 2 × 2"
+    },
+    "closePane": "Cerrar panel",
+    "sessionNotFound": "Sesión no encontrada",
+    "loadingSession": "Cargando sesión…",
+    "emptyPane": "No hay ningún chat en este panel",
+    "newChat": "Nuevo chat",
+    "needsApproval": "Esperando aprobación",
+    "running": "En ejecución",
+    "resizeColumns": "Cambiar ancho de columnas"
   }
 }

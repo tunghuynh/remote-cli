@@ -275,5 +275,22 @@
     "loadError": "호스트 목록을 불러오지 못했습니다. 목록이 로드되면 선택한 호스트 탭이 다시 표시됩니다.",
     "retry": "다시 시도",
     "openLocal": "Local 열기"
+  },
+  "splitPanes": {
+    "layoutLabel": "채팅 레이아웃",
+    "presets": {
+      "single": "채팅 1개",
+      "cols2": "2열",
+      "cols3": "3열",
+      "grid2x2": "2 × 2 격자"
+    },
+    "closePane": "창 닫기",
+    "sessionNotFound": "세션을 찾을 수 없음",
+    "loadingSession": "세션 불러오는 중…",
+    "emptyPane": "이 창에 채팅이 없습니다",
+    "newChat": "새 채팅",
+    "needsApproval": "승인 대기 중",
+    "running": "실행 중",
+    "resizeColumns": "열 너비 조정"
   }
 }

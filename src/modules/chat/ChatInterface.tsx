@@ -64,6 +64,12 @@ type ChatInterfaceProps = {
   /** Set for a chat in a split pane: scopes its new-chat draft and turns on the pane rules. */
   paneId?: string;
   /**
+   * The pane id that scopes this chat's new-chat draft; null = the project's
+   * plain draft. Defaults to `paneId`. Lets the first new chat of a project
+   * keep the draft it had before the layout was split.
+   */
+  draftPaneId?: string | null;
+  /**
    * Called when the user points at or types into this chat. Not on focus
    * alone: a panel that focuses itself (a question from the agent) must not
    * steal the focused pane.
@@ -97,6 +103,7 @@ function ChatInterface({
   sessionStore: injectedSessionStore,
   isFocusedPane = true,
   paneId,
+  draftPaneId,
   onActivatePane,
 }: ChatInterfaceProps) {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -292,7 +299,7 @@ function ChatInterface({
     beginEditMessage,
     cancelEditMessage,
   } = useChatComposerState({
-    paneId,
+    paneId: draftPaneId === undefined ? paneId : draftPaneId ?? undefined,
     selectedProject,
     selectedSession,
     currentSessionId,

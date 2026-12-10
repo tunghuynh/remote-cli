@@ -177,6 +177,12 @@ export type LoadingProgress = {
   [key: string]: unknown;
 };
 
+/** A session together with the project that owns it (`session.__projectId === project.projectId`); what resolving a session id outside the selection returns. */
+export type ResolvedSession = {
+  project: Project;
+  session: ProjectSession;
+};
+
 // ---------------------------
 
 //----------------- RELEASES ------------
@@ -960,6 +966,9 @@ export type CodeEditorFile = {
   diffInfo?: CodeEditorDiffInfo | null;
   // 1-based line to reveal when the file opens (from a `path:line` reference).
   line?: number | null;
+  // Display name of the file's project, shown in the editor bar: with split
+  // chat panes the file may belong to a project other than the selected one.
+  projectName?: string;
   [key: string]: unknown;
 };
 

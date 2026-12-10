@@ -87,6 +87,24 @@ export function normalizeColSizes(sizes: readonly unknown[] | null | undefined, 
   return lifted.map((fraction) => fraction - (fraction - minimum) * (excess / reducible));
 }
 
+/**
+ * Moves the boundary between two neighbouring columns to `boundary` (a
+ * fraction of the container width) and keeps every other column as it was.
+ */
+export function moveColumnBoundary(colSizes: readonly number[], index: number, boundary: number): number[] {
+  const left = colSizes[index];
+  const right = colSizes[index + 1];
+  if (left === undefined || right === undefined) return [...colSizes];
+  const start = colSizes.slice(0, index).reduce((sum, size) => sum + size, 0);
+  const pair = left + right;
+  const minimum = Math.min(MIN_COL_FRACTION, pair / 2);
+  const nextLeft = Math.min(Math.max(boundary - start, minimum), pair - minimum);
+  const next = [...colSizes];
+  next[index] = nextLeft;
+  next[index + 1] = pair - nextLeft;
+  return next;
+}
+
 function nextPaneId(panes: readonly Pane[]): string {
   const used = new Set(panes.map((pane) => pane.id));
   for (let n = 1; ; n += 1) {

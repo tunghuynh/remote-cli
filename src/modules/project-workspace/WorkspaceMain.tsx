@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, type Dispatch, type SetStateAction, useS
 
 import { RunningMonitorPane, useRunningMainPane } from '@/modules/agent-monitor';
 import {
-  ChatInterface,
   RealtimeIngestionContext,
   useRealtimeIngestion,
   useSessionStore,
@@ -22,9 +21,11 @@ import { useFileOpenResolver } from '@/modules/project-workspace/hooks/useFileOp
 import { EditorSidebar, useEditorSidebar } from '@/modules/code-editor';
 import WorkspaceHeader from '@/modules/project-workspace/WorkspaceHeader';
 import WorkspaceStateView from '@/modules/project-workspace/WorkspaceStateView';
-import WorkspaceErrorBoundary from '@/modules/project-workspace/WorkspaceErrorBoundary';
 import { AgentActivityPanel } from '@/modules/project-workspace/agents/AgentActivityPanel';
 import MobileMenuButton from '@/modules/project-workspace/MobileMenuButton';
+import SplitChatArea from '@/modules/project-workspace/split/SplitChatArea';
+import LayoutSwitcher from '@/modules/project-workspace/split/LayoutSwitcher';
+import { usePaneLayout } from '@/modules/project-workspace/split/PaneLayoutContext';
 
 type WorkspaceMainProps = {
   selectedProject: Project | null;
@@ -75,6 +76,10 @@ function WorkspaceMain({
   const { tasksEnabled, isTaskMasterInstalled } = useTasksSettings();
   const browserUseEnabled = useBrowserUseEnabled();
   const sessionStore = useSessionStore();
+  // With split panes the chat area also shows when no project is selected
+  // (every pane resolves its own project).
+  const { state: paneLayout } = usePaneLayout();
+  const isSplit = paneLayout.preset !== 'single';
   // The one realtime ingestion core of the workspace: it stores every frame,
   // buffers streams per session, plays sounds and tracks pending prompts once,
   // however many chat views are mounted.
@@ -87,7 +92,7 @@ function WorkspaceMain({
   } = useSessionProtectionActions();
   const ingestion = useRealtimeIngestion({
     // Listens while a chat view is mounted, as the per-view listener did.
-    enabled: !isLoading && Boolean(selectedProject),
+    enabled: !isLoading && (Boolean(selectedProject) || isSplit),
     subscribe,
     sessionStore,
     onSessionProcessing: markSessionProcessing,
@@ -191,53 +196,62 @@ function WorkspaceMain({
     )
     : null;
 
-  if (!selectedProject) {
+  if (!selectedProject && !isSplit) {
     return runningPaneView ?? <WorkspaceStateView mode="empty" isMobile={isMobile} onMenuClick={onMenuClick} />;
   }
+
+  const layoutSwitcher = !isMobile && activeTab === 'chat' ? <LayoutSwitcher /> : undefined;
 
   return (
     <RealtimeIngestionContext.Provider value={ingestion}>
     {runningPaneView}
     {/* The workspace stays mounted behind the pane (hidden, not unmounted), so a chat keeps its state while the overview is up. */}
     <div className={`flex h-full flex-col ${runningPane ? 'hidden' : ''}`}>
-      <WorkspaceHeader
-        activeTab={activeTab}
-        setActiveTab={setActiveTab}
-        selectedProject={selectedProject}
-        selectedSession={selectedSession}
-        shouldShowTasksTab={shouldShowTasksTab}
-        shouldShowBrowserTab={shouldShowBrowserTab}
-        isMobile={isMobile}
-        onMenuClick={onMenuClick}
-        onRenameSession={onRenameSession}
-      />
+      {selectedProject ? (
+        <WorkspaceHeader
+          activeTab={activeTab}
+          setActiveTab={setActiveTab}
+          selectedProject={selectedProject}
+          selectedSession={selectedSession}
+          shouldShowTasksTab={shouldShowTasksTab}
+          shouldShowBrowserTab={shouldShowBrowserTab}
+          isMobile={isMobile}
+          onMenuClick={onMenuClick}
+          onRenameSession={onRenameSession}
+          layoutSwitcher={layoutSwitcher}
+        />
+      ) : (
+        // Split panes with nothing selected: only the chat area, and a way back to one pane.
+        <header className="pwa-header-safe flex flex-shrink-0 items-center justify-between gap-2 border-b border-border/60 px-3 py-1.5">
+          {isMobile ? <MobileMenuButton onMenuClick={onMenuClick} /> : <span />}
+          {!isMobile && <LayoutSwitcher />}
+        </header>
+      )}
 
       <div className="flex min-h-0 flex-1 overflow-hidden">
         <div className={`flex min-h-0 min-w-[200px] flex-col overflow-hidden ${editorExpanded ? 'hidden' : ''} flex-1`}>
-          <div className={`h-full ${activeTab === 'chat' ? 'block' : 'hidden'}`}>
-            <WorkspaceErrorBoundary showDetails>
-              <ChatInterface
-                isActive={activeTab === 'chat' && !runningPane}
-                selectedProject={selectedProject}
-                selectedSession={selectedSession}
-                ws={ws}
-                sendMessage={sendMessage}
-                onFileOpen={handleFileOpen}
-                onNavigateToSession={onNavigateToSession}
-                onSessionEstablished={onSessionEstablished}
-                onShowSettings={onShowSettings}
-                showRawParameters={showRawParameters}
-                showThinking={showThinking}
-                sendByCtrlEnter={sendByCtrlEnter}
-                externalMessageUpdate={externalMessageUpdate}
-                newSessionTrigger={newSessionTrigger}
-                onShowAllTasks={tasksEnabled ? showAllTasks : null}
-                sessionStore={sessionStore}
-              />
-            </WorkspaceErrorBoundary>
+          <div className={`h-full ${activeTab === 'chat' || !selectedProject ? 'block' : 'hidden'}`}>
+            <SplitChatArea
+              isActive={(activeTab === 'chat' || !selectedProject) && !runningPane}
+              selectedProject={selectedProject}
+              selectedSession={selectedSession}
+              ws={ws}
+              sendMessage={sendMessage}
+              onFileOpen={handleFileOpen}
+              onNavigateToSession={onNavigateToSession}
+              onSessionEstablished={onSessionEstablished}
+              onShowSettings={onShowSettings}
+              showRawParameters={showRawParameters}
+              showThinking={showThinking}
+              sendByCtrlEnter={sendByCtrlEnter}
+              externalMessageUpdate={externalMessageUpdate}
+              newSessionTrigger={newSessionTrigger}
+              onShowAllTasks={tasksEnabled ? showAllTasks : null}
+              sessionStore={sessionStore}
+            />
           </div>
 
-          {activeTab === 'files' && (
+          {selectedProject && activeTab === 'files' && (
             <div className="h-full overflow-hidden">
               <FileTree
                 selectedProject={selectedProject}
@@ -247,7 +261,7 @@ function WorkspaceMain({
             </div>
           )}
 
-          {activeTab === 'shell' && (
+          {selectedProject && activeTab === 'shell' && (
             <div className="h-full w-full overflow-hidden">
               <StandaloneShell
                 project={selectedProject}
@@ -258,7 +272,7 @@ function WorkspaceMain({
             </div>
           )}
 
-          {activeTab === 'git' && (
+          {selectedProject && activeTab === 'git' && (
             <div className="h-full overflow-hidden">
               <GitPanel
                 selectedProject={selectedProject}
@@ -278,7 +292,7 @@ function WorkspaceMain({
             </div>
           )}
 
-          {activeTab.startsWith('plugin:') && (
+          {selectedProject && activeTab.startsWith('plugin:') && (
             <div className="h-full overflow-hidden">
               <PluginTabContent
                 pluginName={activeTab.replace('plugin:', '')}
@@ -300,7 +314,7 @@ function WorkspaceMain({
           onCloseEditor={handleCloseEditor}
           onToggleEditorExpand={handleToggleEditorExpand}
           onUnsavedChangesChange={handleUnsavedChangesChange}
-          projectPath={selectedProject.path}
+          projectPath={selectedProject?.path}
           fillSpace={activeTab === 'files'}
         />
       </div>

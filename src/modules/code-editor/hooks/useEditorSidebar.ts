@@ -35,21 +35,35 @@ export const useEditorSidebar = ({
     editingFileRef.current = editingFile;
   }, [editingFile]);
 
+  // Only the id and name are read, so a rebuilt selected-project object (an
+  // upsert, TaskMaster details) keeps `handleFileOpen` stable.
+  const selectedProjectId = selectedProject?.projectId;
+  const selectedProjectName = selectedProject?.displayName;
+
   const handleUnsavedChangesChange = useCallback((hasUnsavedChanges: boolean) => {
     hasUnsavedChangesRef.current = hasUnsavedChanges;
   }, []);
 
   // Returns whether the file was opened, i.e. false when the user kept the
   // unsaved buffer, so callers can skip follow-ups such as switching tabs.
+  // `project` names the file's project when it is not the selected one (a
+  // link in a split chat pane of another project).
   const handleFileOpen = useCallback(
-    (filePath: string, diffInfo: CodeEditorDiffInfo | null = null, line: number | null = null): boolean => {
+    (
+      filePath: string,
+      diffInfo: CodeEditorDiffInfo | null = null,
+      line: number | null = null,
+      project: Project | null = null,
+    ): boolean => {
+      const fileProjectId = project ? project.projectId : selectedProjectId;
+      const fileProjectName = project ? project.displayName : selectedProjectName;
       // Only the open file of the same project (nested projects share absolute
       // paths) without a diff payload reuses the buffer; any other open reloads
       // it and would lose unsaved edits, so it asks like closing does.
       const openFile = editingFileRef.current;
       const reusesBuffer = openFile !== null
         && openFile.path === filePath
-        && openFile.projectId === selectedProject?.projectId
+        && openFile.projectId === fileProjectId
         && !openFile.diffInfo
         && !diffInfo;
       if (
@@ -71,13 +85,14 @@ export const useEditorSidebar = ({
         path: filePath,
         // DB projectId is forwarded to the editor so it can read/save files
         // via `/api/file-tree/projects/:projectId/file` endpoints.
-        projectId: selectedProject?.projectId,
+        projectId: fileProjectId,
+        projectName: fileProjectName || undefined,
         diffInfo,
         line,
       });
       return true;
     },
-    [selectedProject?.projectId, t],
+    [selectedProjectId, selectedProjectName, t],
   );
 
   const handleCloseEditor = useCallback(() => {

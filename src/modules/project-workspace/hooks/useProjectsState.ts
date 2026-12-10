@@ -7,8 +7,10 @@ import type { ServerEvent,
   LLMProvider,
   LoadingProgress,
   Project,
-  ProjectSession,IsSessionProcessing } from '@/shared/types';
+  ProjectSession,IsSessionProcessing,
+  ResolvedSession } from '@/shared/types';
 import { mergeProjectSelectionMetadata } from '@/modules/project-workspace/utils/projectSelectionMetadata';
+import { normalizeSessionProvider } from '@/modules/project-workspace/utils/loadedSessions';
 import { readSelectedProvider } from '@/shared/selectedProvider';
 import { subscribeSessionMeta, type SessionMeta } from '@/shared/session-meta';
 import { isTargetMode, onLinkEvent, onTabTokenChange } from '@/shared/transport/target-context';
@@ -25,6 +27,10 @@ type UseProjectsStateArgs = {
    * they never get an unread/attention mark.
    */
   visibleSessionIds?: ReadonlySet<string>;
+  /** Called after the user deleted a session, so a pane showing it can let go. */
+  onSessionRemoved?: (sessionId: string) => void;
+  /** Called after the user deleted a project. */
+  onProjectRemoved?: (projectId: string) => void;
 };
 
 /**
@@ -66,12 +72,6 @@ type RegisterOptimisticSessionOptions = {
   select?: boolean;
 };
 
-/** A session together with the project that owns it (`session.__projectId === project.projectId`). */
-export type ResolvedSession = {
-  project: Project;
-  session: ProjectSession;
-};
-
 /**
  * Shape of `GET /api/providers/sessions/:sessionId` — the authoritative
  * session → owning-project resolution used when a `/session/<id>` URL points
@@ -98,21 +98,7 @@ type SessionDetails = NonNullable<SessionDetailsApiPayload['data']>;
 
 type ProjectSessionPage = Pick<Project, 'sessions' | 'sessionMeta'>;
 
-const DEFAULT_PROVIDER: LLMProvider = 'claude';
-
 const serialize = (value: unknown) => JSON.stringify(value ?? null);
-
-const getSessionProvider = (session: ProjectSession): LLMProvider => {
-  const provider = session.__provider ?? session.provider;
-  return typeof provider === 'string' && provider.trim()
-    ? provider as LLMProvider
-    : DEFAULT_PROVIDER;
-};
-
-const normalizeSessionProvider = (session: ProjectSession): ProjectSession => ({
-  ...session,
-  __provider: getSessionProvider(session),
-});
 
 const projectsHaveChanges = (
   prevProjects: Project[],
@@ -420,6 +406,8 @@ export function useProjectsState({
   isMobile,
   isSessionProcessing,
   visibleSessionIds = EMPTY_SESSION_ID_SET,
+  onSessionRemoved,
+  onProjectRemoved,
 }: UseProjectsStateArgs) {
   const [projects, setProjects] = useState<Project[]>([]);
   const [selectedProject, setSelectedProject] = useState<Project | null>(null);
@@ -441,6 +429,12 @@ export function useProjectsState({
   const [showSettings, setShowSettings] = useState(false);
   const [settingsInitialTab, setSettingsInitialTab] = useState('agents');
   const [externalMessageUpdate, setExternalMessageUpdate] = useState(0);
+  /**
+   * Per-session counterpart of `externalMessageUpdate` for every session on
+   * screen (the selected one and those in split panes): bumped when its
+   * transcript changed on disk while no run is active here.
+   */
+  const [sessionTranscriptUpdates, setSessionTranscriptUpdates] = useState<Record<string, number>>({});
   /**
    * `newSessionTrigger` is an explicit, monotonic intent signal for user-driven
    * New Session actions.
@@ -504,6 +498,8 @@ export function useProjectsState({
 
   const visibleSessionIdsRef = useRef(visibleSessionIds);
   visibleSessionIdsRef.current = visibleSessionIds;
+  const removalCallbacksRef = useRef({ onSessionRemoved, onProjectRemoved });
+  removalCallbacksRef.current = { onSessionRemoved, onProjectRemoved };
   const sessionDetailsCacheRef = useRef(new Map<string, SessionDetails>());
   const sessionDetailsInFlightRef = useRef(new Map<string, Promise<SessionDetails | null>>());
 
@@ -1027,14 +1023,16 @@ export function useProjectsState({
       // no run is active here (e.g. edited from another client or the CLI):
       // signal the chat view to reload its messages.
       const currentSelectedSession = selectedSessionRef.current;
-      if (
-        currentSelectedSession
-        && upsert.sessionId === currentSelectedSession.id
-        && !isSessionProcessing(upsert.sessionId)
-      ) {
+      const isSelected = Boolean(currentSelectedSession && upsert.sessionId === currentSelectedSession.id);
+      const isRunning = isSessionProcessing(upsert.sessionId);
+      if (isSelected && !isRunning) {
         setExternalMessageUpdate((prev) => prev + 1);
       } else {
         markSessionAttention(upsert.sessionId);
+      }
+      if ((isSelected || visibleSessionIdsRef.current.has(upsert.sessionId)) && !isRunning) {
+        const changedId = upsert.sessionId;
+        setSessionTranscriptUpdates((previous) => ({ ...previous, [changedId]: (previous[changedId] ?? 0) + 1 }));
       }
 
       setProjects((previousProjects) => {
@@ -1343,6 +1341,7 @@ export function useProjectsState({
       setProjects((prevProjects) =>
         prevProjects.map((project) => removeSessionFromProject(project, sessionIdToDelete)),
       );
+      removalCallbacksRef.current.onSessionRemoved?.(sessionIdToDelete);
     },
     [clearSessionAttention, forgetSessionDetails, navigate, selectedSession?.id],
   );
@@ -1522,6 +1521,7 @@ export function useProjectsState({
       }
 
       setProjects((prevProjects) => prevProjects.filter((project) => project.projectId !== projectId));
+      removalCallbacksRef.current.onProjectRemoved?.(projectId);
     },
     [navigate, selectedProject?.projectId],
   );
@@ -1578,6 +1578,7 @@ export function useProjectsState({
     showSettings,
     settingsInitialTab,
     externalMessageUpdate,
+    sessionTranscriptUpdates,
     newSessionTrigger,
     setActiveTab,
     setSidebarOpen,

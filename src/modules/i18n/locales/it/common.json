@@ -275,5 +275,22 @@
     "loadError": "Impossibile caricare l’elenco degli host. La scheda dell’host selezionato tornerà quando l’elenco sarà caricato.",
     "retry": "Riprova",
     "openLocal": "Apri Local"
+  },
+  "splitPanes": {
+    "layoutLabel": "Layout della chat",
+    "presets": {
+      "single": "Una chat",
+      "cols2": "Due colonne",
+      "cols3": "Tre colonne",
+      "grid2x2": "Griglia 2 × 2"
+    },
+    "closePane": "Chiudi riquadro",
+    "sessionNotFound": "Sessione non trovata",
+    "loadingSession": "Caricamento sessione…",
+    "emptyPane": "Nessuna chat in questo riquadro",
+    "newChat": "Nuova chat",
+    "needsApproval": "In attesa di approvazione",
+    "running": "In esecuzione",
+    "resizeColumns": "Ridimensiona colonne"
   }
 }

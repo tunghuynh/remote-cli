@@ -357,5 +357,22 @@
     "loadError": "Daftar Host tidak dapat dimuat. Tab Host yang dipilih akan kembali setelah daftar dimuat.",
     "retry": "Coba lagi",
     "openLocal": "Buka Local"
+  },
+  "splitPanes": {
+    "layoutLabel": "Tata letak chat",
+    "presets": {
+      "single": "Satu chat",
+      "cols2": "Dua kolom",
+      "cols3": "Tiga kolom",
+      "grid2x2": "Kisi 2 × 2"
+    },
+    "closePane": "Tutup panel",
+    "sessionNotFound": "Sesi tidak ditemukan",
+    "loadingSession": "Memuat sesi…",
+    "emptyPane": "Tidak ada chat di panel ini",
+    "newChat": "Chat baru",
+    "needsApproval": "Menunggu persetujuan",
+    "running": "Berjalan",
+    "resizeColumns": "Ubah lebar kolom"
   }
 }

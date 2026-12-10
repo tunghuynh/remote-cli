@@ -68,14 +68,19 @@ function upsertFor(sessionId: string, projectId: string) {
   };
 }
 
-async function renderProjectsState(options: {
+type RenderOptions = {
   sessionId?: string;
   visibleSessionIds?: ReadonlySet<string>;
-} = {}) {
+  onSessionRemoved?: (sessionId: string) => void;
+  onProjectRemoved?: (projectId: string) => void;
+  isSessionProcessing?: (sessionId: string | null | undefined) => boolean;
+};
+
+async function renderProjectsState(options: RenderOptions = {}) {
   const { useProjectsState } = await import('@/modules/project-workspace/hooks/useProjectsState');
   const navigate = vi.fn();
   const view = renderHook(
-    (props: { sessionId?: string; visibleSessionIds?: ReadonlySet<string> }) =>
+    (props: RenderOptions) =>
       useProjectsState({
         sessionId: props.sessionId,
         navigate: navigate as never,
@@ -84,8 +89,10 @@ async function renderProjectsState(options: {
           return () => listeners.delete(listener);
         },
         isMobile: false,
-        isSessionProcessing: () => false,
+        isSessionProcessing: props.isSessionProcessing ?? (() => false),
         visibleSessionIds: props.visibleSessionIds,
+        onSessionRemoved: props.onSessionRemoved,
+        onProjectRemoved: props.onProjectRemoved,
       }),
     { initialProps: options },
   );
@@ -264,5 +271,63 @@ describe('pane seams', () => {
     assert.equal(result.current.sidebarSharedProps.attentionSessionIds.has('b-1'), true);
     rerender({ sessionId: 'a-1', visibleSessionIds: new Set(['b-1']) });
     await waitFor(() => assert.equal(result.current.sidebarSharedProps.attentionSessionIds.has('b-1'), false));
+  });
+
+  test('an on-disk change to a visible session bumps its transcript signal; others do not', async () => {
+    const visible = new Set(['b-1']);
+    const { result } = await renderProjectsState({ sessionId: 'a-1', visibleSessionIds: visible });
+    await waitFor(() => assert.equal(result.current.selectedSession?.id, 'a-1'));
+    assert.deepEqual(result.current.sessionTranscriptUpdates, {});
+    act(() => {
+      emit(upsertFor('b-1', 'proj-b'));
+    });
+    assert.equal(result.current.sessionTranscriptUpdates['b-1'], 1);
+    act(() => {
+      emit(upsertFor('b-1', 'proj-b'));
+      emit(upsertFor('a-1', 'proj-a'));
+      emit(upsertFor('hidden-1', 'proj-a'));
+    });
+    assert.equal(result.current.sessionTranscriptUpdates['b-1'], 2);
+    assert.equal(result.current.sessionTranscriptUpdates['a-1'], 1, 'the selected session counts too');
+    assert.equal(result.current.sessionTranscriptUpdates['hidden-1'], undefined);
+  });
+
+  test('a running visible session gets no transcript signal', async () => {
+    const { result } = await renderProjectsState({
+      sessionId: 'a-1',
+      visibleSessionIds: new Set(['b-1']),
+      isSessionProcessing: (id) => id === 'b-1',
+    });
+    await waitFor(() => assert.equal(result.current.selectedSession?.id, 'a-1'));
+    act(() => {
+      emit(upsertFor('b-1', 'proj-b'));
+    });
+    assert.equal(result.current.sessionTranscriptUpdates['b-1'], undefined);
+  });
+
+  test('deleting a session or a project reports it', async () => {
+    const onSessionRemoved = vi.fn();
+    const onProjectRemoved = vi.fn();
+    const { result } = await renderProjectsState({ onSessionRemoved, onProjectRemoved });
+    act(() => {
+      result.current.handleSessionDelete('b-1');
+    });
+    assert.deepEqual(onSessionRemoved.mock.calls, [['b-1']]);
+    act(() => {
+      result.current.handleProjectDelete('proj-b');
+    });
+    assert.deepEqual(onProjectRemoved.mock.calls, [['proj-b']]);
+  });
+});
+
+describe('findLoadedSession', () => {
+  test('finds a session in its project with the provider and project stamped', async () => {
+    const { findLoadedSession } = await import('@/modules/project-workspace/utils/loadedSessions');
+    const session = findLoadedSession([PROJECT_A, PROJECT_B], 'proj-b', 'b-1');
+    assert.equal(session?.id, 'b-1');
+    assert.equal(session?.__projectId, 'proj-b');
+    assert.equal(session?.__provider, 'claude');
+    assert.equal(findLoadedSession([PROJECT_A, PROJECT_B], 'proj-a', 'b-1'), null, 'only in the named project');
+    assert.equal(findLoadedSession([PROJECT_A], 'proj-a', 'nope'), null);
   });
 });
