@@ -5,7 +5,10 @@ import { RESTART_TIMING } from '@/shared/hooks/useRestartServer';
 import { RestartServerButton } from '@/shared/ui/RestartServerButton';
 
 const restart = vi.hoisted(() => vi.fn());
-vi.mock('@/shared/api', () => ({ api: { system: { restart } } }));
+vi.mock('@/shared/api', () => ({
+  api: { system: { restart } },
+  authenticatedFetch: (url: string, init?: RequestInit) => fetch(url, init),
+}));
 
 const labels = { label: 'Restart now', busyLabel: 'Restarting', failedLabel: 'Restart failed' };
 const reload = vi.fn();

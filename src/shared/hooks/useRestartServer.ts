@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 
-import { api } from '@/shared/api';
+import { api, authenticatedFetch } from '@/shared/api';
 
 export type RestartState = 'idle' | 'restarting' | 'failed';
 
@@ -17,10 +17,15 @@ type WaitDeps = {
 /** Timing of the wait for the restarted server. Exported only so tests can shorten it. */
 export const RESTART_TIMING = { firstDelayMs: 1500, pollMs: 1000, giveUpMs: 90_000 };
 
-/** One reading of the public health endpoint: is the server answering, and which process is it. */
-export async function readHealth(): Promise<HealthReading> {
+/**
+ * One reading of the server: is it answering, and which process is it. Read from the logged-in version endpoint:
+ * the public health check reports nothing about the process. A refused session still means a server answered; a
+ * gateway error or a failed connection means it is down.
+ */
+export async function readServerProcess(): Promise<HealthReading> {
   try {
-    const response = await fetch('/health', { cache: 'no-store' });
+    const response = await authenticatedFetch('/api/auth/version', { cache: 'no-store' });
+    if (response.status === 401 || response.status === 403) return { up: true, startedAt: null };
     if (!response.ok) return { up: false, startedAt: null };
     const body = await response.json();
     return { up: true, startedAt: typeof body?.startedAt === 'string' ? body.startedAt : null };
@@ -61,7 +66,7 @@ export function useRestartServer() {
     setState('restarting');
     setError(null);
     try {
-      const before = (await readHealth()).startedAt;
+      const before = (await readServerProcess()).startedAt;
       const response = await api.system.restart();
       if (!response.ok) {
         let message = `HTTP ${response.status}`;
@@ -75,7 +80,7 @@ export function useRestartServer() {
       }
       await new Promise((resolve) => setTimeout(resolve, RESTART_TIMING.firstDelayMs));
       await waitForRestart(before, {
-        fetchHealth: readHealth,
+        fetchHealth: readServerProcess,
         sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
         now: () => Date.now(),
         pollMs: RESTART_TIMING.pollMs,

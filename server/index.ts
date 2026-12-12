@@ -191,7 +191,7 @@ app.use(express.urlencoded({ limit: '50mb', extended: true }));
 
 // Public health check endpoint (no authentication required)
 app.get('/health', (_req, res) => {
-    res.json({ status: 'ok', timestamp: new Date().toISOString(), startedAt: PROCESS_STARTED_AT });
+    res.json({ status: 'ok', timestamp: new Date().toISOString() });
 });
 
 app.get('/api/auth/version', async (_req, res) => {
@@ -202,6 +202,8 @@ app.get('/api/auth/version', async (_req, res) => {
         installMode,
         selfUpdateDisabled,
         restartSupported,
+        // Behind the session like the rest of this answer: the public health check reports nothing about the process.
+        startedAt: PROCESS_STARTED_AT,
         version: RUNNING_VERSION,
         latestVersion: versionCheck?.latestVersion ?? null,
         updateAvailable: versionCheck?.updateAvailable ?? false,

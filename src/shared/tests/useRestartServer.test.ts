@@ -53,3 +53,37 @@ describe('waitForRestart', () => {
     await expect(waitForRestart('A', deps([{ up: false, startedAt: null }], 5_000))).rejects.toThrow(/did not come back/);
   });
 });
+
+describe('readServerProcess', () => {
+  it('reads which process answers from the logged-in version endpoint, not the public health check', async () => {
+    const { vi } = await import('vitest');
+    const calls: string[] = [];
+    vi.resetModules();
+    vi.doMock('@/shared/api', () => ({
+      api: { system: { restart: vi.fn() } },
+      authenticatedFetch: async (url: string) => {
+        calls.push(url);
+        return Response.json({ status: 'ok', startedAt: 'B' });
+      },
+    }));
+    const { readServerProcess } = await import('@/shared/hooks/useRestartServer');
+    expect(await readServerProcess()).toEqual({ up: true, startedAt: 'B' });
+    expect(calls).toEqual(['/api/auth/version']);
+    vi.doUnmock('@/shared/api');
+  });
+
+  it('counts a refused session as a server that answers, and a gateway error as one that is down', async () => {
+    const { vi } = await import('vitest');
+    let status = 401;
+    vi.resetModules();
+    vi.doMock('@/shared/api', () => ({
+      api: { system: { restart: vi.fn() } },
+      authenticatedFetch: async () => new Response('{}', { status }),
+    }));
+    const { readServerProcess } = await import('@/shared/hooks/useRestartServer');
+    expect(await readServerProcess()).toEqual({ up: true, startedAt: null });
+    status = 502;
+    expect(await readServerProcess()).toEqual({ up: false, startedAt: null });
+    vi.doUnmock('@/shared/api');
+  });
+});
