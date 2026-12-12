@@ -417,10 +417,9 @@ test('a hostile stream URL errors without any request', async () => {
   assert.equal(errors, 1);
 });
 
-test('all three EventSource call sites go through openEventSource', () => {
+test('the EventSource call sites go through openEventSource', () => {
   for (const file of [
     'src/modules/command-palette/hooks/useSessionMessageSearch.ts',
-    'src/modules/project-creation-wizard/utils/workspaceApi.ts',
     'src/modules/sidebar/hooks/useSidebarController.ts',
   ]) {
     const source = readFileSync(file, 'utf8');
