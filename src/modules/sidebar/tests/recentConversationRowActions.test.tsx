@@ -144,7 +144,9 @@ test('a session with only background work running gets the purple dot, not the s
   const dots = container.querySelectorAll('[role="status"].bg-purple-500');
   assert.equal(dots.length, 1);
   assert.equal(dots[0].getAttribute('aria-label'), 'tooltips.backgroundWorkIndicator');
-  assert.equal(container.querySelectorAll('time').length, 1, 'the other row shows its age');
+  assert.equal(container.querySelectorAll('time').length, 2, 'both rows show their age, as Projects rows do');
+  const row = container.querySelectorAll('[data-testid="recent-conversation-row"]')[0]!;
+  assert.equal(row.contains(dots[0]!), false, 'the purple dot sits in the gutter, not on the row');
 });
 
 test('a session needing attention gets the amber dot', () => {
@@ -193,4 +195,37 @@ test('the status dot has its own gutter, so it never sits on the row', () => {
   const { container } = renderList([conversation('s1')], makeActions({ attentionSessionIds: new Set(['s1']) }));
   const wrapper = container.querySelector('[data-testid="recent-conversation-row"]')!.parentElement!;
   assert.match(wrapper.className, /\bpl-3\b/);
+});
+
+test('a session touched in the last ten minutes gets the green dot, like a Projects row', () => {
+  const { container } = renderList(
+    [conversation('fresh', { lastActivity: '2026-08-21T09:55:00.000Z' }), conversation('old')],
+    makeActions(),
+  );
+  const dots = container.querySelectorAll('[role="status"].bg-green-500');
+  assert.equal(dots.length, 1);
+  assert.equal(dots[0]!.getAttribute('aria-label'), 'tooltips.activeSessionIndicator');
+});
+
+test('a running session shows its spinner rather than the green dot', () => {
+  const { container } = renderList(
+    [conversation('fresh', { lastActivity: '2026-08-21T09:55:00.000Z' })],
+    makeActions({ activeSessions: new Set(['fresh']) }),
+  );
+  assert.equal(container.querySelectorAll('[role="status"].bg-green-500').length, 0);
+  assert.equal(container.querySelectorAll('.animate-spin').length, 1);
+});
+
+test('the amber dot wins over background work and recent activity', () => {
+  const { container } = renderList(
+    [conversation('s1', { lastActivity: '2026-08-21T09:55:00.000Z' })],
+    makeActions({
+      activeSessions: new Set(['s1']),
+      backgroundSessionIds: new Set(['s1']),
+      attentionSessionIds: new Set(['s1']),
+    }),
+  );
+  assert.equal(container.querySelectorAll('[role="status"].bg-amber-500').length, 1);
+  assert.equal(container.querySelectorAll('[role="status"].bg-purple-500').length, 0);
+  assert.equal(container.querySelectorAll('[role="status"].bg-green-500').length, 0);
 });

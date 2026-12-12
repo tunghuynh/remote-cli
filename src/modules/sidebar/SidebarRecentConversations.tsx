@@ -10,6 +10,9 @@ import SessionOptions from '@/modules/sidebar/SessionOptions';
 import SessionMetaBadges from '@/shared/ui/SessionMetaBadges';
 import { SESSION_COLOR_STRIPE, readSessionMeta } from '@/shared/session-meta';
 
+/** A conversation touched this recently gets the green dot, the same ten minutes a Projects row uses. */
+const RECENT_ACTIVITY_MS = 10 * 60 * 1000;
+
 type SidebarRecentConversationsProps = {
   conversations: RecentConversationListItem[];
   hasMore: boolean;
@@ -104,8 +107,19 @@ export default function SidebarRecentConversations({
           const age = formatCompactAge(conversation.lastActivity, currentTime);
           const hasBackgroundWork = sessionActions.backgroundSessionIds.has(conversation.sessionId);
           const isProcessing = sessionActions.activeSessions.has(conversation.sessionId) && !hasBackgroundWork;
+          // The same left-gutter status dot as a Projects row: amber needs attention, purple background work,
+          // green touched in the last ten minutes. The spinner, when it runs, stands in for the green dot.
           const showAttentionIndicator =
             sessionActions.attentionSessionIds.has(conversation.sessionId) && !isSelected;
+          const showBackgroundIndicator = !showAttentionIndicator && hasBackgroundWork;
+          const lastActivityMs = conversation.lastActivity ? new Date(conversation.lastActivity).getTime() : Number.NaN;
+          const isRecent = Number.isFinite(lastActivityMs) && currentTime.getTime() - lastActivityMs < RECENT_ACTIVITY_MS;
+          const showRecentIndicator = !showAttentionIndicator && !showBackgroundIndicator && !isProcessing && isRecent;
+          const indicatorLabel = showAttentionIndicator
+            ? t('tooltips.attentionRequiredIndicator', { defaultValue: 'Session needs attention' })
+            : showBackgroundIndicator
+              ? t('tooltips.backgroundWorkIndicator', { defaultValue: 'Background work running' })
+              : t('tooltips.activeSessionIndicator');
           // Resolved per row so a keystroke in one rename does not redraw the rest.
           const rename = sessionActions.activeRename;
           const sessionRename =
@@ -127,21 +141,20 @@ export default function SidebarRecentConversations({
             // The left padding is the status dot's gutter, as the indented Projects list has it: the dot never
             // sits on the row or its colour border.
             <div key={conversation.sessionId} className="group relative pl-3">
-              {/*
-                * Only the amber "needs attention" dot, and the spinner below. The
-                * Projects row also has a green dot for a session touched recently,
-                * which carries no information in a list ordered by recency.
-                */}
-              {showAttentionIndicator && (
+              {(showAttentionIndicator || showBackgroundIndicator || showRecentIndicator) && (
                 <div className="absolute left-0.5 top-1/2 -translate-y-1/2 transform">
-                  <Tooltip
-                    content={t('tooltips.attentionRequiredIndicator', { defaultValue: 'Session needs attention' })}
-                    position="right"
-                  >
+                  <Tooltip content={indicatorLabel} position="right">
                     <div
                       role="status"
-                      aria-label={t('tooltips.attentionRequiredIndicator', { defaultValue: 'Session needs attention' })}
-                      className="h-2 w-2 animate-pulse rounded-full bg-amber-500"
+                      aria-label={indicatorLabel}
+                      className={cn(
+                        'h-2 w-2 animate-pulse rounded-full',
+                        showAttentionIndicator
+                          ? 'bg-amber-500'
+                          : showBackgroundIndicator
+                            ? 'bg-purple-500 dark:bg-purple-400'
+                            : 'bg-green-500',
+                      )}
                     />
                   </Tooltip>
                 </div>
@@ -197,16 +210,6 @@ export default function SidebarRecentConversations({
                       <span className="flex h-5 w-5 items-center justify-center">
                         <Loader2 className="h-3 w-3 animate-spin" />
                       </span>
-                    </Tooltip>
-                  ) : hasBackgroundWork ? (
-                    // No spinner: nothing is responding. The purple of the
-                    // workflow and agent cards says what is still running.
-                    <Tooltip content={t('tooltips.backgroundWorkIndicator', 'Background work running')} position="top">
-                      <span
-                        role="status"
-                        aria-label={t('tooltips.backgroundWorkIndicator', 'Background work running')}
-                        className="h-2 w-2 animate-pulse rounded-full bg-purple-500 dark:bg-purple-400"
-                      />
                     </Tooltip>
                   ) : age && (
                     <time className="tabular-nums" dateTime={conversation.lastActivity ?? undefined}>
