@@ -3,7 +3,7 @@
 *A live, cross-project picture of which Claude sessions are running anywhere on the machine, which orchestrator is
 delegating to which agents, what they cost in tokens, and how much CPU and memory the sessions use. It reads, and it has
 one write: the **kill button** on a graph box (`POST /api/agent-monitor/kill`, see below).
-Reached from the sidebar's Running tab (desktop and phone), not from Settings and not from a header icon.*
+Reached from the monitor icon in the sidebar header (desktop and phone; it toggles the monitor view, called the Running tab below), not from Settings.*
 
 This document covers the `agent-monitor` module (server `server/modules/agent-monitor/`, client
 `src/modules/agent-monitor/`) and the three core touch points that feed it. It assumes the run model of
@@ -200,8 +200,9 @@ agent, so the next snapshot shows the session `idle` and no node `running`. The 
 
 ## Client
 
-The monitor is the **Running tab of the sidebar**. There is no header icon, drawer, full view or list/graph switch any
-more (all removed, with the Settings tab before them).
+The monitor is the **Running view of the sidebar**, switched on by the monitor icon in the sidebar header (the sidebar has no
+tab strip any more). There is no drawer, full view or list/graph switch any more (all removed, with the Settings tab
+before them).
 
 - **Left: the tree** (`running/buildRunningTree.ts` pure model, `RunningTreeScope` provider, `RunningTreeRows`,
   `RunningTerminalRows`). It extends the existing `SidebarProjectList`: Project → Session → **Main agent** → its
@@ -221,7 +222,7 @@ more (all removed, with the Settings tab before them).
   single-session graph (filling the pane) with that box ringed (`data-node-focused`, `aria-pressed`) and its numbers in the
   rail (the machine card is replaced by them). **No click on a node opens a chat**: a session row or box only focuses the session (`toggleSession` with no chat id;
   `useRunningSessionClick` looks the session up in the snapshot, since a terminal session the app has a chat for is keyed by
-  its terminal id). The chat is reached from the Projects tab or from the Activity's "view in chat". With a chat already open
+  its terminal id). The chat is reached from the conversation list or from the Activity's "view in chat". With a chat already open
   on the route, a focus covers it with the graph and releasing the focus shows the chat again.
   The overview is a tidy column and nothing else: header summary line, KPI strip (agents, tokens per minute, tokens today:
   no CPU or memory), graph card and the machine card. The screens carry **no explanatory or how-to text** (no legend, graph hint, token or limits note, derived-note): only titles,
@@ -284,8 +285,8 @@ more (all removed, with the Settings tab before them).
   sidebar is mounted in two places (desktop column, phone drawer), so crossing the phone breakpoint unmounts one and mounts the
   other; the provider keeps `runningActive` (the sidebar sets it from its tab and does not clear it on unmount) and the new
   sidebar opens on the Running tab (`initialSearchMode`), so a resize keeps the monitor and its focus instead of dropping to
-  the Projects tab. Clicking a project row in the
-  Running tab does not navigate, and starting a new session there switches back to the Projects tab so the new chat is not
+  the conversation list. Clicking a project row in the
+  Running tab does not navigate, and starting a new session there switches back to the conversation list so the new chat is not
   hidden behind the overview.
 - **One poll**: the provider owns the only `useAgentMonitor(runningActive && pageVisible)`; the tree and the pane read
   the same snapshot. Without a provider (tests of other components) both contexts are inert.

@@ -62,6 +62,8 @@ const renderController = (initialProjects: Project[]) => renderHook(
     setCurrentProject: vi.fn(),
     setSidebarVisible: vi.fn(),
     sidebarVisible: true,
+    // The tests open the conversation list themselves, so they start on the other view.
+    initialSearchMode: 'running',
   }),
   { initialProps: { projects: initialProjects } },
 );

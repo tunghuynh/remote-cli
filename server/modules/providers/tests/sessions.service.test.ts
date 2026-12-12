@@ -92,6 +92,27 @@ test('provider session id reports a missing app session', { concurrency: false }
   });
 });
 
+test('recent sessions can be limited to one project, with their own total and pages', { concurrency: false }, async () => {
+  await withIsolatedDatabase(() => {
+    sessionsDb.createSession('a-1', 'claude', '/tmp/project-a', 'A one', '2026-08-01T08:00:00.000Z', '2026-08-01T09:00:00.000Z');
+    sessionsDb.createSession('a-2', 'claude', '/tmp/project-a', 'A two', '2026-08-01T10:00:00.000Z', '2026-08-01T11:00:00.000Z');
+    sessionsDb.createSession('b-1', 'claude', '/tmp/project-b', 'B one', '2026-08-01T12:00:00.000Z', '2026-08-01T13:00:00.000Z');
+    const projectA = projectsDb.getProjectPath('/tmp/project-a');
+
+    const first = sessionsService.listRecentSessions(1, 0, projectA?.project_id);
+    assert.deepEqual(first.conversations.map((conversation) => conversation.sessionId), ['a-2']);
+    assert.equal(first.total, 2);
+    assert.equal(first.hasMore, true);
+
+    const second = sessionsService.listRecentSessions(1, 1, projectA?.project_id);
+    assert.deepEqual(second.conversations.map((conversation) => conversation.sessionId), ['a-1']);
+    assert.equal(second.hasMore, false);
+
+    assert.deepEqual(sessionsService.listRecentSessions(10, 0, 'no-such-project'), { conversations: [], total: 0, hasMore: false });
+    assert.equal(sessionsService.listRecentSessions(10, 0).total, 3);
+  });
+});
+
 test('recent sessions map project metadata and preserve database pagination', { concurrency: false }, async () => {
   await withIsolatedDatabase(() => {
     sessionsDb.createSession(

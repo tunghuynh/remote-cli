@@ -1,4 +1,4 @@
-import { Bell, Bot, Cpu, GitBranch, Info, Key, ListChecks, Mic, MonitorPlay, Network, Palette, Puzzle, Radio } from 'lucide-react';
+import { Archive, Bell, Bot, Cpu, FolderTree, GitBranch, Info, Key, ListChecks, Mic, MonitorPlay, Network, Palette, Puzzle, Radio } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { cn } from '@/shared/utils';
@@ -22,6 +22,8 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'agentProfiles', labelKey: 'mainTabs.agentProfiles', icon: Network },
   { id: 'models', labelKey: 'mainTabs.models', icon: Cpu },
   { id: 'appearance', labelKey: 'mainTabs.appearance', icon: Palette },
+  { id: 'workspaces', labelKey: 'mainTabs.workspaces', icon: FolderTree },
+  { id: 'archive', labelKey: 'mainTabs.archive', icon: Archive },
   { id: 'git', labelKey: 'mainTabs.git', icon: GitBranch },
   { id: 'api', labelKey: 'mainTabs.apiTokens', icon: Key },
   { id: 'voice', labelKey: 'mainTabs.voice', icon: Mic },

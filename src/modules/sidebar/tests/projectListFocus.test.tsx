@@ -138,27 +138,25 @@ test('PL-04: pinning a focused project keeps focus after moving to pinned group'
 });
 
 const contentProps: React.ComponentProps<typeof SidebarContent> = {
-  isPWA: false, isMobile: false, isLoading: false, projects, runningSessionsCount: 14,
-  archivedProjects: [], archivedSessions: [], archivedSessionsCount: 0, isArchivedSessionsLoading: false,
-  recentConversations: [], recentConversationsTotal: 0, recentConversationsHasMore: false,
+  isMobile: false, isLoading: false, projects, runningSessionsCount: 14,
+  recentConversations: [], recentConversationsHasMore: false,
   isRecentConversationsLoading: false, isLoadingMoreRecentConversations: false, recentConversationsError: false,
-  searchFilter: '', searchMode: 'projects', conversationResults: null, isSearching: false, searchProgress: null,
+  searchFilter: '', searchMode: 'conversations', projectFilter: null, onProjectFilterChange: noop, onStartInFolder: async () => undefined, conversationResults: null, isSearching: false, searchProgress: null,
   onSearchFilterChange: noop, onClearSearchFilter: noop, onSearchModeChange: noop,
-  onRestoreArchivedProject: noop, onLoadMoreRecentConversations: noop, onRetryRecentConversations: noop,
-  onArchivedSessionClick: noop, onRestoreArchivedSession: noop, onDeleteArchivedSession: noop,
-  onConversationResultClick: noop, onRefresh: noop, isRefreshing: false, onCreateProject: noop,
+  onLoadMoreRecentConversations: noop, onRetryRecentConversations: noop,
+  onConversationResultClick: noop, onRefresh: noop, isRefreshing: false,
   onCollapseSidebar: noop, updateAvailable: false, restartRequired: false, releaseInfo: null,
   latestVersion: null, currentVersion: '0.0.0-test', onShowVersionModal: noop, onShowSettings: noop,
   projectListProps: { ...listProps(null), projects, filteredProjects: projects }, t,
 };
 
-test('PL-03: SidebarContent bypasses grouping for Running and project search', () => {
+test('PL-03: SidebarContent lists every project, ungrouped, in Running; the conversation list has no project rows', () => {
   const view = render(<SidebarContent {...contentProps} />);
-  assert.equal(view.container.querySelectorAll('[data-project-toggle]').length, 8);
+  assert.equal(view.container.querySelectorAll('[data-project-toggle]').length, 0);
   view.rerender(<SidebarContent {...contentProps} searchMode="running" />);
   assert.equal(view.container.querySelectorAll('[data-project-toggle]').length, 14);
   assert.equal(view.queryByRole('button', { name: 'projectOrganization.other' }), null);
-  view.rerender(<SidebarContent {...contentProps} searchFilter="project" />);
+  view.rerender(<SidebarContent {...contentProps} searchMode="running" searchFilter="project" />);
   assert.equal(view.container.querySelectorAll('[data-project-toggle]').length, 14);
   assert.equal(view.queryByRole('button', { name: 'projectOrganization.other' }), null);
   view.unmount();

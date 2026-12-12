@@ -32,22 +32,21 @@ const renderFooter = () =>
 const renderHeader = (onShowSettings: () => void = noop) =>
   render(
     <SidebarHeader
-      isPWA={false}
-      isMobile={false}
       isLoading={false}
-      projectsCount={0}
+      projects={[]}
       runningSessionsCount={0}
-      archivedSessionsCount={0}
-      isArchivedSessionsLoading={false}
       searchFilter=""
       onSearchFilterChange={noop}
       onClearSearchFilter={noop}
-      searchMode="projects"
+      searchMode="conversations"
       onSearchModeChange={noop}
+      projectFilter={null}
+      onProjectFilterChange={noop}
       onRefresh={noop}
       isRefreshing={false}
       onShowSettings={onShowSettings}
-      onCreateProject={noop}
+      onNewSession={noop}
+      onStartInFolder={async () => undefined}
       onCollapseSidebar={noop}
       t={t}
     />,
@@ -106,17 +105,17 @@ describe('sidebar header', () => {
     expect(screen.queryByText('Star')).toBeNull();
   });
 
-  it('has Settings as an icon button right after Refresh, on desktop and on mobile', () => {
+  it('has Settings as an icon button right after Refresh, with the monitor icon before them', () => {
     const onShowSettings = vi.fn();
     const { container } = renderHeader(onShowSettings);
 
     const settingsButtons = screen.getAllByRole('button', { name: 'Settings' });
-    expect(settingsButtons).toHaveLength(2); // desktop header + mobile header
-    for (const button of settingsButtons) {
-      // The sibling just before it is the Refresh button of the same header.
-      expect(button.previousElementSibling?.querySelector('svg.lucide-refresh-cw')).not.toBeNull();
-    }
-    expect(container.querySelectorAll('svg.lucide-settings')).toHaveLength(2);
+    expect(settingsButtons).toHaveLength(1); // one header for desktop and phone
+    // The sibling just before it is Refresh, and the one before that the monitor.
+    const refresh = settingsButtons[0].previousElementSibling;
+    expect(refresh?.querySelector('svg.lucide-refresh-cw')).not.toBeNull();
+    expect(refresh?.previousElementSibling?.querySelector('svg.lucide-activity')).not.toBeNull();
+    expect(container.querySelectorAll('svg.lucide-settings')).toHaveLength(1);
 
     fireEvent.click(settingsButtons[0]);
     expect(onShowSettings).toHaveBeenCalledTimes(1);

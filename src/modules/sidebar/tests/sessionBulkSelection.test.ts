@@ -347,7 +347,7 @@ type SessionActivity = {
 
 const IDLE: SessionActivity = { activeSessions: NO_IDS, backgroundSessionIds: NO_IDS };
 
-const renderController = (onSessionDelete = vi.fn(), initialActivity: SessionActivity = IDLE) =>
+const renderController = (onSessionDelete = vi.fn(), initialActivity: SessionActivity = IDLE, initialSearchMode?: 'conversations' | 'running') =>
   renderHook(
     ({ activeSessions, backgroundSessionIds, keepProjectsExpanded, selectedProject = null, projects = PROJECTS, isMobile = false }: SessionActivity) =>
       useSidebarController({
@@ -369,6 +369,7 @@ const renderController = (onSessionDelete = vi.fn(), initialActivity: SessionAct
         setSidebarVisible: noop,
         sidebarVisible: true,
         keepProjectsExpanded,
+        initialSearchMode,
       }),
     { initialProps: initialActivity },
   );
@@ -444,7 +445,7 @@ test('a bulk delete prunes the recents feed, lowers its total and refetches the 
       hasMore: true,
     }),
   );
-  const { result } = renderController();
+  const { result } = renderController(vi.fn(), IDLE, 'running');
 
   act(() => {
     result.current.setSearchMode('conversations');
@@ -664,7 +665,7 @@ test('Running groups keep their independent collapse state in multi-open mode', 
   assert.equal(result.current.isProjectExpanded('project-1'), true);
   act(() => result.current.toggleProject('project-1'));
   assert.equal(result.current.isProjectExpanded('project-1'), false);
-  act(() => result.current.setSearchMode('projects'));
+  act(() => result.current.setSearchMode('conversations'));
   assert.equal(result.current.isProjectExpanded('project-1'), true);
 });
 
@@ -726,10 +727,10 @@ test('UI-04: changing provider ignores a late response for the previous filter',
 test('UI-07: leaving conversation mode cancels pagination and late results', async () => {
   let finish!: (response: Awaited<ReturnType<typeof jsonResponse>>) => void;
   recentConversations.mockImplementation(() => new Promise<Awaited<ReturnType<typeof jsonResponse>>>(resolve => { finish = resolve; }));
-  const { result } = renderController();
+  const { result } = renderController(vi.fn(), IDLE, 'running');
   act(() => { result.current.setProviderFilter('codex'); result.current.setSearchMode('conversations'); });
   await waitFor(() => assert.equal(recentConversations.mock.calls.length, 1));
-  act(() => result.current.setSearchMode('projects'));
+  act(() => result.current.setSearchMode('running'));
   await act(async () => { finish(await jsonResponse({
     conversations: [{ sessionId: 'late', provider: 'codex', projectId: null }], total: 100, hasMore: true,
   })); });

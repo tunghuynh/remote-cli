@@ -2,12 +2,16 @@ import type { ConversationSearchResults, LLMProvider, RecentConversationListItem
 
 export type ConversationProviderFilter = 'all' | LLMProvider;
 
-export function filterConversationSearch(result: ConversationSearchResults | null, provider: ConversationProviderFilter) {
-  if (!result || provider === 'all') return result;
-  const results = result.results.map(project => ({ ...project,
-    sessions: project.sessions.filter(session => (session.provider ?? session.matches[0]?.provider) === provider),
-  })).filter(project => project.sessions.length > 0);
-  const titleResults = result.titleResults.filter(session => session.provider === provider);
+export function filterConversationSearch(result: ConversationSearchResults | null, provider: ConversationProviderFilter, projectId: string | null = null) {
+  if (!result || (provider === 'all' && projectId === null)) return result;
+  const results = result.results
+    .filter(project => projectId === null || project.projectId === projectId)
+    .map(project => ({ ...project,
+      sessions: provider === 'all' ? project.sessions : project.sessions.filter(session => (session.provider ?? session.matches[0]?.provider) === provider),
+    })).filter(project => project.sessions.length > 0);
+  const titleResults = result.titleResults.filter(session => (
+    (provider === 'all' || session.provider === provider) && (projectId === null || session.projectId === projectId)
+  ));
   return { ...result, results, titleResults,
     totalMatches: results.reduce((total, project) => total + project.sessions.reduce((sum, session) => sum + session.matches.length, 0), 0),
   };
