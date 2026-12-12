@@ -116,12 +116,22 @@ export function ActionMenu({
       return;
     }
 
-    const closeOnViewportChange = () => setMenuOpen(false);
-    window.addEventListener('resize', closeOnViewportChange);
-    window.addEventListener('scroll', closeOnViewportChange, true);
+    // The menu is placed from the trigger's position when it opens, so the page moving under it (a resize, or any scroll
+    // outside the menu) would leave it adrift: close it. A scroll inside the menu itself is the user swiping through a long
+    // list, and must not close it (scroll events are captured from every element, the menu's own list included).
+    const closeOnResize = () => setMenuOpen(false);
+    const closeOnScrollOutsideMenu = (event: Event) => {
+      const target = event.target;
+      if (target instanceof Node && menuRef.current?.contains(target)) {
+        return;
+      }
+      setMenuOpen(false);
+    };
+    window.addEventListener('resize', closeOnResize);
+    window.addEventListener('scroll', closeOnScrollOutsideMenu, true);
     return () => {
-      window.removeEventListener('resize', closeOnViewportChange);
-      window.removeEventListener('scroll', closeOnViewportChange, true);
+      window.removeEventListener('resize', closeOnResize);
+      window.removeEventListener('scroll', closeOnScrollOutsideMenu, true);
     };
   }, [isOpen, portal, setMenuOpen]);
 
