@@ -275,5 +275,26 @@
     "loadError": "ホストの一覧を読み込めませんでした。一覧が読み込まれると、選択したホストのタブに戻ります。",
     "retry": "再試行",
     "openLocal": "Local を開く"
+  },
+  "splitPanes": {
+    "layoutLabel": "チャットのレイアウト",
+    "presets": {
+      "single": "1つのチャット",
+      "cols2": "2列",
+      "cols3": "3列",
+      "grid2x2": "2 × 2 グリッド"
+    },
+    "closePane": "ペインを閉じる",
+    "sessionNotFound": "セッションが見つかりません",
+    "loadingSession": "セッションを読み込み中…",
+    "emptyPane": "このペインにチャットはありません",
+    "newChat": "新しいチャット",
+    "needsApproval": "承認待ち",
+    "running": "実行中",
+    "resizeColumns": "列の幅を変更",
+    "newChatIn": "新しいチャットの場所:",
+    "chooseProject": "プロジェクト",
+    "startNewChat": "新しいチャットを開始",
+    "paneSwitcher": "開いているチャット"
   }
 }

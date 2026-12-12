@@ -460,5 +460,26 @@
     "loadError": "לא ניתן לטעון את רשימת המארחים. לשונית המארח שנבחרה תחזור לאחר שהרשימה תיטען.",
     "retry": "נסה שוב",
     "openLocal": "פתח את Local"
+  },
+  "splitPanes": {
+    "layoutLabel": "פריסת צ׳אט",
+    "presets": {
+      "single": "צ׳אט אחד",
+      "cols2": "שתי עמודות",
+      "cols3": "שלוש עמודות",
+      "grid2x2": "רשת 2 × 2"
+    },
+    "closePane": "סגירת חלונית",
+    "sessionNotFound": "הסשן לא נמצא",
+    "loadingSession": "טוען סשן…",
+    "emptyPane": "אין צ׳אט בחלונית זו",
+    "newChat": "צ׳אט חדש",
+    "needsApproval": "ממתין לאישור",
+    "running": "פועל",
+    "resizeColumns": "שינוי רוחב עמודות",
+    "newChatIn": "צ׳אט חדש ב־",
+    "chooseProject": "פרויקט",
+    "startNewChat": "התחלת צ׳אט חדש",
+    "paneSwitcher": "צ׳אטים פתוחים"
   }
 }

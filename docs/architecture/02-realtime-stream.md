@@ -12,10 +12,11 @@ Four provider CLIs speak four dialects. Each provider's runtime translates its o
 into one shape — `NormalizedMessage`, discriminated by a `kind` field — and hands it to a
 gateway writer that rewrites the session id, stamps a per-run `seq`, buffers it for
 replay, and fans it out to every socket watching that run. On the client there is exactly
-one listener for all of it: `useChatRealtimeHandlers` switches on `kind` and, for almost
-every kind, appends the frame to the viewed session's slot in `useSessionStore`. The one
-exception is `stream_delta`. Deltas do not reach the store directly; they pile up in a
-ref and a 100 ms timer publishes the whole accumulated string into a single synthetic row
+one listener for all of it: `RealtimeIngestionCore`, one per workspace. It switches on `kind`
+and, for almost every kind, appends the frame to that frame's session slot in
+`useSessionStore`. The one exception is `stream_delta`. Deltas do not reach the store
+directly; they pile up in a per-session buffer, and a 100 ms timer publishes the whole
+accumulated string into a single synthetic row
 with a well-known id, so a reply that streams for thirty seconds is one row whose content
 grows rather than a thousand rows. Everything a newcomer finds confusing here comes from
 that one exception and from the fact that **only one of the four providers (Cursor) ever
@@ -26,12 +27,13 @@ sends a `stream_delta` at all.**
 Eight rules. If you can apply these, you can predict what the code does without reading
 it.
 
-1. **Every server-to-client frame carries a `kind`, and one function reads it.**
-   `src/modules/chat/hooks/useChatRealtimeHandlers.ts` is the only place in chat that
-   touches a raw frame. It does not branch on provider, does not navigate, and does not
-   translate session ids — the backend has already done all three. A frame with no `kind`
-   is dropped on the first line, which is what makes Task Master's `type`-keyed
-   broadcasts invisible to chat.
+1. **Every server-to-client frame carries a `kind`, and one core reads it first.**
+   `RealtimeIngestionCore.handle` in `src/modules/chat/realtime/realtimeIngestionCore.ts`
+   is the only code that writes a raw frame to shared state. There is one core per
+   workspace. Chat views listen to it and run after it has stored the frame. Neither the
+   core nor the views branch on provider, navigate, or translate session ids — the backend
+   has already done all three. A frame with no `kind` is dropped on the first line, which
+   is what makes Task Master's `type`-keyed broadcasts invisible to chat.
 2. **The default action is "append to the store".** Read the switch as a filter, not a
    dispatcher: gateway kinds and the two streaming kinds are handled specially, five
    kinds are control events that are deliberately *not* stored, and everything else —
@@ -53,27 +55,30 @@ it.
 6. **Busy state is not derived from messages.** It lives in a separate per-session map in
    `src/shared/hooks/useSessionProtection.ts`. The spinner, the abort button and the
    status text all read that map; the transcript reads the store. The two are only
-   coupled by the handler writing to both.
+   coupled by the core writing to both.
 7. **Live rows and persisted rows never mix in storage, only in projection.** The store
    keeps `realtimeMessages` and `serverMessages` in separate arrays and computes `merged`
    from them. `complete` triggers a REST refresh of the persisted tail; the live copy of
    the reply survives until the persisted copy demonstrably supersedes it. Details in
    [the message store](./04-message-store-and-lazy-loading.md).
-8. **The delta buffer belongs to the chat pane, not to a session.** There is one
-   `accumulatedStreamRef` and one `streamTimerRef` for the whole `ChatInterface`. Two
-   sessions streaming at once share them. This is a real limitation, not a subtlety —
-   see [Cross-session behaviour](#cross-session-behaviour).
+8. **The delta buffer belongs to the session.** The core keeps one buffer and one timer
+   per session id. Two sessions streaming at once never share text, and a background
+   session's deltas are published to its own row. See
+   [Cross-session behaviour](#cross-session-behaviour).
 
 ## The pieces
 
 | File | Role |
 | --- | --- |
 | `src/shared/context/WebSocketContext.tsx` | The one socket. Parses each frame and calls every registered listener synchronously. Synthesises the client-only `websocket_reconnected` frame on a re-open, and retries a dropped socket after 3 s. |
-| `src/modules/chat/hooks/useChatRealtimeHandlers.ts` | The whole client-side protocol. One switch on `kind`; the streaming buffer; the `seq` bookkeeping. |
-| `src/modules/chat/ChatInterface.tsx` | Owns the four refs the handler mutates — `accumulatedStreamRef`, `streamTimerRef`, `lastSeqRef`, `statusCheckSentAtRef` — and clears the first two on unmount. |
+| `src/modules/chat/realtime/realtimeIngestionCore.ts` | `RealtimeIngestionCore`, one per workspace. Writes the store, runs the per-session stream buffers, the processing and idle calls, the sounds, the `lastSeq` and `statusCheckSentAt` maps, and the per-session pending prompts. Its `handle` runs first; each view listener runs after it. |
+| `src/modules/chat/realtime/useRealtimeIngestion.ts` | Creates the core, subscribes it to the socket, and reports the pending-prompt count. `WorkspaceMain` mounts it once per workspace. |
+| `src/modules/chat/realtime/RealtimeIngestionContext.tsx` | Provides the core to the workspace's chat views. `usePendingPermissions(sessionId)` reads one session's prompts. |
+| `src/modules/chat/hooks/useChatRealtimeHandlers.ts` | The view side of realtime, one per chat view. After the core has stored a frame: the token budget for the viewed session, `requestLatestMessages` on `complete` and on a task `notification`, and the focused view id. On `websocket_reconnected` it calls the view's own re-subscribe. |
+| `src/modules/chat/ChatInterface.tsx` | Renders one chat view. Gets the core from the workspace (or mounts its own when there is none), reads `lastSeqRef` and `statusCheckSentAtRef` from it to build `chat.subscribe`, and calls `useChatRealtimeHandlers`. |
 | `src/modules/chat/hooks/useSessionStore.ts` | Per-session slots. `appendRealtime`, `updateStreaming`, `finalizeStreaming`, `truncateAt`, and the merge of live and persisted rows. |
 | `src/modules/chat/hooks/useChatMessages.ts` | `normalizedToChatMessages` — the projection from store records to UI objects. Pairs `tool_use` with `tool_result`, folds subagent rows into their container, and memoises through a `WeakMap`. |
-| `src/modules/chat/hooks/useChatSessionState.ts` | Sends `chat.subscribe` on session open and on reconnect, owns `requestLatestMessages` and `resetStreamingState`, and memoises `chatMessages`. |
+| `src/modules/chat/hooks/useChatSessionState.ts` | Sends `chat.subscribe` on session open and on reconnect, owns `requestLatestMessages`, and memoises `chatMessages`. Its `resetStreamingState` option is optional, and the app passes none. |
 | `src/modules/chat/hooks/useChatComposerState.ts` | The outbound side: `chat.send`, `chat.edit-send`, `chat.abort`, `chat.permission-response`, plus the optimistic user echo. |
 | `src/shared/hooks/useSessionProtection.ts` | The per-session activity map that the indicator and the abort button derive from. |
 | `src/modules/chat/transcript/StreamingMarkdown.tsx` | Renders an assistant reply, streaming or finished, as a settled half plus a pending half. |
@@ -90,7 +95,8 @@ Tests worth knowing about: `streamingMarkdown.test.ts` and
 `streamingMarkdownRenderEquivalence.test.tsx` pin the split; `messageStreamEnd.test.tsx`
 pins the DOM-identity rule; `tokenBudgetSessionScope.test.tsx` pins the token-counter
 scoping; `liveSubagentGrouping.test.ts` pins the subagent fold;
-`sessionStoreTruncate.test.tsx` pins `truncateAt`. All in `src/modules/chat/tests/`.
+`sessionStoreTruncate.test.tsx` pins `truncateAt`; `realtimeIngestion.test.tsx` pins the
+core's store writes, per-session buffers and prompts. All in `src/modules/chat/tests/`.
 
 ## One run, end to end
 
@@ -111,7 +117,7 @@ sequenceDiagram
     Note over REG: swallowed and recorded, never forwarded
     CLI-->>REG: text rows for Claude, Codex and OpenCode, stream_delta for Cursor
     REG-->>WSC: sessionId rewritten to the app id, seq stamped, buffered
-    WSC-->>UI: dispatched to every listener
+    WSC-->>UI: the core stores the frame, then each view listener runs
     CLI-->>REG: tool_use carrying a toolId
     REG-->>WSC: tool_use, next seq
     WSC-->>UI: card renders in its running state
@@ -180,22 +186,26 @@ transcript two other ways: `codex-sessions.provider.ts` builds it when reading h
 and the client synthesises it locally in `useChatSessionState.ts` when converting a UI
 message back into a store record.
 
+The live lifecycle of a background task arrives as `task_status`, with `event` set to
+`notification` or `updated`. The core checks those to decide whether a session that has only
+background work left is still busy. A view re-reads the persisted tail on a `notification`.
+
 ## The client reducer
 
 ```mermaid
 flowchart TD
-    F["Frame arrives from WebSocketContext"]
+    F["Frame arrives in RealtimeIngestionCore.handle"]
     K{"Does it have a kind"}
     DROP["Return. Task Master frames key on type"]
     SEQ["Advance lastSeq for this session id"]
     G{"Is it a gateway or client-only kind"}
-    RC["websocket_reconnected. Refresh the tail then resubscribe"]
+    RC["websocket_reconnected. Drop prompts of sessions no view shows. Each view resubscribes"]
     HT["history_truncated. truncateAt the anchor id"]
     CS["chat_subscribed. Authoritative busy state and pending permissions"]
     PE["protocol_error. Clear busy and append an error row"]
     IG["session_upserted and loading_progress. Owned by useProjectsState"]
     S{"Is it a streaming kind"}
-    SD["stream_delta. Append to the ref and arm the 100 ms timer"]
+    SD["stream_delta. Append to that session's buffer and arm its 100 ms timer"]
     SE["stream_end. Flush the ref then finalizeStreaming"]
     P{"Is it a control kind"}
     CTRL["complete, status, permission_request, permission_resolved, permission_cancelled"]
@@ -237,21 +247,21 @@ emitted in buffer order.
 A provider that streams emits deltas far faster than a transcript can usefully re-render.
 The handler's answer is a leading-edge-armed, trailing-edge-fired timer:
 
-- The **first** delta appends to `accumulatedStreamRef` and arms a 100 ms `setTimeout`.
-- Every delta inside that window only appends to the ref. The timer is not re-armed and
+- The **first** delta appends to that session's `StreamBuffer` and arms a 100 ms `setTimeout`.
+- Every delta inside that window only appends to the buffer. The timer is not re-armed and
   not extended.
-- When it fires, it clears itself and calls `updateStreaming(sid, wholeAccumulatedText)`.
-  The next delta arms a fresh timer.
+- When it fires, it clears itself and calls `updateStreaming(sid, wholeAccumulatedText)`
+  on that session's slot. The next delta arms a fresh timer.
 
 So the store is written at most ten times a second, and each write carries the entire
 reply so far — not the increment. That is the detail that makes the rest of the design
 make sense: the row is idempotent, so a missed flush costs nothing, and
 `finalizeStreaming` has nothing to concatenate.
 
-Two flushes are defensive rather than routine. `stream_end` clears the timer, flushes if
-the ref is non-empty, finalises and resets the ref. The `complete` branch does the same
-thing again, which is what carries Cursor — where `stream_end` never arrives — and any
-provider whose run dies mid-reply.
+Two flushes are defensive rather than routine. `stream_end` clears that session's timer,
+flushes its buffer if it holds text, finalises the row and drops the buffer. The `complete`
+branch does the same thing again, which is what carries Cursor — where `stream_end` never
+arrives — and any provider whose run dies mid-reply.
 
 ```mermaid
 stateDiagram-v2
@@ -288,7 +298,7 @@ The whole thing rests on one property, and the source states it precisely:
 > does NOT hold inside a fenced code block, a display-math block, a list, a blockquote, a
 > table, an indented code block, or across a link-reference/footnote definition and its
 > usage — the boundary search skips all of them.
-> — `src/modules/chat/utils/streamingMarkdown.ts:12-17`
+> — `splitStreamingMarkdown` in `src/modules/chat/utils/streamingMarkdown.ts`
 
 `splitStreamingMarkdown` walks the lines tracking the open code fence and `$$` math
 state, and considers only blank lines that are outside both. A blank line is rejected as
@@ -342,7 +352,7 @@ feeds it. It is written in exactly four places:
 | `complete` or `protocol_error` | Deletes the entry |
 
 The `complete` branch runs in a fixed order: flush and finalise streaming text, delete the
-busy entry, clear pending permissions for the viewed session, then branch on outcome.
+busy entry, clear pending permissions for that session, then branch on outcome.
 
 | Outcome | Signal | What the client does |
 | --- | --- | --- |
@@ -350,8 +360,9 @@ busy entry, clear pending permissions for the viewed session, then branch on out
 | Failed | `msg.success === false` | No sound, no title indicator |
 | Succeeded | neither | Title indicator plus completion sound |
 
-Then, **for the viewed session only**, `requestLatestMessages` re-reads the persisted
-tail. A background session that finishes keeps its live rows until it is opened.
+Then each view that shows that session re-reads the persisted tail: `useChatRealtimeHandlers`
+calls `requestLatestMessages`. A background session that finishes keeps its live rows until
+it is opened.
 
 Abort is a server-side transaction. `chat.abort` requires a run in `running` status —
 otherwise the server answers `protocol_error` with code `NO_ACTIVE_RUN` — then kills the
@@ -365,7 +376,7 @@ stays in the transcript as an ordinary assistant row.
 > 'error' is an informational message row, not a terminal event — providers emit it for
 > mid-run stderr output too. Run teardown is always signalled by the unified 'complete'
 > that follows.
-> — `useChatRealtimeHandlers.ts:281-283`
+> — `ingest` in `realtimeIngestionCore.ts`
 
 The token counter deserves one line here because it travels as a `status` frame:
 `status` with `text === 'token_budget'` sets the counter, **but only when the frame's
@@ -406,52 +417,53 @@ the replay buffer had nothing to retract it, so a mid-run page refresh resurrect
 already-answered prompt — and a second tab kept it forever. `permissionPromptReplay.test.tsx`
 pins the replayed request-then-resolution netting out to nothing.
 
-The client keeps the pending list in `ChatInterface` state, not in the store — permission
-kinds are among the five that are never persisted as rows. The rules:
+The core keeps the pending prompts of **every** session in a map, not in the store and not
+in `ChatInterface` state. Permission kinds are among the five that are never persisted as
+rows. A view reads its own session's prompts with `usePendingPermissions`; `ChatInterface`
+calls `useIngestionPendingPermissions` with the core it was given. The rules:
 
 - A request plays a notification sound, **except** for `ExitPlanMode` / `exit_plan_mode`,
-  which are not actionable prompts.
-- The list is only maintained for the **viewed** session. A request for a background
-  session still marks that session processing and still plays the sound, but does not
-  enter the list.
+  which are not actionable prompts. This holds for a background session too.
+- Every session's list is kept. A request for a background session marks that session
+  processing and waits in its list until a view shows that session. Pane chips and frames
+  count their own session's prompts.
 - Duplicate `requestId`s are ignored, because `chat_subscribed` also carries the full
   pending set and can race with a live `permission_request`.
 - `permission_resolved` and `permission_cancelled` remove their `requestId` from the
-  list, whichever tab or replay delivered the request.
-- `chat_subscribed` replaces the list wholesale, and plays the sound only on the
-  transition from "no actionable requests" to "some".
-- `complete` empties the list for the viewed session.
+  list, whichever tab or replay delivered the request. A cancelled prompt of the viewed
+  session in a Remote tab also leaves an "expired" notice.
+- `chat_subscribed` replaces that session's list wholesale, and plays the sound only on
+  the transition from "no actionable requests" to "some".
+- `complete` empties the list for that session.
+- On `websocket_reconnected`, the core drops the prompts of sessions that no view shows,
+  because no socket hears their resolution any more. Each view re-subscribes its own
+  session, and the acks bring back the rest.
 
 ## Cross-session behaviour
 
-The store is session-keyed and correct for any number of sessions. The streaming buffer is
-not, and this is the sharpest edge in the subsystem.
+The core is keyed by session id wherever the state is per session. The streaming buffer
+used to be a single ref for the whole chat pane, so two sessions streaming at once shared
+one buffer and the background session's prose could land in the foreground placeholder.
+That bug is fixed: the core keeps one `StreamBuffer` per session id in its `streams` map.
 
-`accumulatedStreamRef` and `streamTimerRef` are single refs on `ChatInterface`. When a
-delta arrives:
+- A delta is appended to the buffer of **its own** session, and the flush writes to that
+  session's slot. Text from one session never reaches another.
+- A background session's deltas are coalesced in the same 100 ms flush as the viewed
+  session's. They are no longer stored as one row per delta, so they no longer count
+  toward the 500-row realtime cap as separate rows.
+- `lastSeqRef` and `statusCheckSentAtRef` are `Map`s keyed by session id, and so is the
+  pending-prompt map.
+- The busy map is keyed by session id. The token counter is shown only for the viewed
+  session: the view's handler drops `status` frames of other sessions before they reach it.
+- `appendRealtime` targets the frame's own slot, whatever is on screen.
+- A session switch does not need to clear a buffer. A session's buffer is dropped when its
+  own run completes, or when an idle `chat.subscribe` ack says nothing is running
+  (`resetStream`).
 
-- It is appended to that one ref, **whatever session it belongs to.**
-- The timer, if not already armed, is armed with a closure over *that* frame's session id.
-  The flush writes the ref's entire contents to *that* session.
-- Additionally, if the frame's session is **not** the one on screen, the raw delta is
-  appended to that session's slot as its own row.
-
-So two sessions streaming at once share one buffer, and the background session's prose can
-be published into the foreground session's placeholder. Nothing repairs this except a
-session switch, which calls `resetStreamingState` and clears both refs. The background
-session, meanwhile, accumulates one store row per delta rather than one coalesced row;
-those rows only disappear on a server refresh whose persisted assistant text matches them
-exactly, and they count against the 500-row realtime cap.
-
-Everything else is per-session and behaves: `lastSeqRef` and `statusCheckSentAtRef` are
-`Map`s keyed by session id, the busy map is keyed by session id, the token counter is
-scoped to the viewed session, and `appendRealtime` targets the frame's own slot regardless
-of what is on screen.
-
-The multi-*client* story is the opposite — deliberately shared. A run's writer holds every
-subscribed connection, so a second tab or a phone gets the same live stream, and
-`history_truncated` reaches all of them so an edit made in one tab does not leave the
-question rendered twice in another.
+The multi-*client* story is deliberately shared: a run's writer holds every subscribed
+connection, so a second tab or a phone gets the same live stream, and `history_truncated`
+reaches all of them so an edit made in one tab does not leave the question rendered twice
+in another.
 
 ## Gotchas and why the code looks like this
 
@@ -500,8 +512,9 @@ question rendered twice in another.
 - **Never split streaming markdown inside a fence, list, table, blockquote or math
   block.** Extend `CONTEXT_SENSITIVE_LINE`; do not relax it. The equivalence property is
   the only thing making the two-half render legal.
-- **`stream_end` from a background session is close to a no-op.** `finalizeStreaming`
-  looks for `__streaming_<sid>` in that session's slot, and nothing put one there.
+- **`stream_end` from a background session finalises that session's own row.** The core
+  flushes and finalises the buffer of the frame's session, whatever is on screen, so a
+  background reply reads as finished without its view being open.
 - **Frames without `kind` are dropped before anything else happens.** If events are
   clearly arriving and nothing renders, check that first.
 
@@ -516,8 +529,8 @@ question rendered twice in another.
 | Anything in `splitStreamingMarkdown` | `streamingMarkdown.test.ts` for the boundary rules and `streamingMarkdownRenderEquivalence.test.tsx` for split-equals-unsplit on every prefix. Both must pass on the fenced and list fixtures. |
 | A provider's `normalizeMessage` | The kind table above. Adding `stream_delta` to a provider that had none makes the shared buffer and the missing `stream_end` suddenly matter for it. |
 | `decorateAndRecordEvent` or `seq` assignment | Reconnect replay is `seq > lastSeq` with no gap detection, and `lastSeqRef` only moves forward. Any non-monotonic `seq` silently loses events. |
-| The `status` branch | Both arms. The `token_budget` arm is scoped to the viewed session on purpose, and the other arm currently has no producer — a new producer will start writing status text into the activity map for the first time. |
-| Session-switch cleanup in `useChatSessionState` | `resetStreamingState` is the only thing that unwinds a shared buffer mid-stream. Removing that call re-introduces cross-session text bleed. |
+| The `status` handling | Both halves: the core's `status` branch (status text into the activity map, for any session) and the view's `status` case (the token counter, for the viewed session only). The status-text half has no producer today; a new producer starts writing status text into the activity map for the first time. |
+| The per-session stream buffers, or `chat_subscribed` handling, in the core | A buffer is dropped by its own `complete`, `stream_end`, or an idle `chat_subscribed` ack (`resetStream`). The buffer map is what keeps sessions apart, so a shared buffer brings the text bleed back. |
 
 Related: [the websocket layer](./01-websocket-transport.md) for the transport and the replay
 contract, [the message store](./04-message-store-and-lazy-loading.md) for what happens to

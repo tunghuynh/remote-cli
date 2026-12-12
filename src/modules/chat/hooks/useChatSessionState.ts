@@ -99,12 +99,18 @@ type UseChatSessionStateArgs = {
   newSessionTrigger?: number;
   processingSessions?: SessionActivityMap;
   onSessionIdle?: MarkSessionIdle;
-  resetStreamingState: () => void;
+  /** Called when the view drops its local state for the viewed conversation (leave, new chat). */
+  resetStreamingState?: () => void;
   /** When each session's `chat.subscribe` was last sent; guards stale idle acks. */
   statusCheckSentAtRef: MutableRefObject<Map<string, number>>;
   /** Highest live seq observed per session; sent as `lastSeq` on subscribe. */
   lastSeqRef: MutableRefObject<Map<string, number>>;
   sessionStore: SessionStore;
+  /**
+   * The provider this view sends under; tags its optimistic user messages.
+   * Falls back to the globally selected provider.
+   */
+  provider?: LLMProvider;
 };
 
 type ScrollRestoreState = {
@@ -203,6 +209,7 @@ export function useChatSessionState({
   statusCheckSentAtRef,
   lastSeqRef,
   sessionStore,
+  provider: viewProvider,
 }: UseChatSessionStateArgs) {
   const [currentSessionId, setCurrentSessionId] = useState<string | null>(selectedSession?.id || null);
   const [isLoadingSessionMessages, setIsLoadingSessionMessages] = useState(false);
@@ -281,7 +288,7 @@ export function useChatSessionState({
      * - No dependence on route/tab/session-object identity changes.
      * - No coupling to unrelated external update signals.
      */
-    resetStreamingState();
+    resetStreamingState?.();
     setCurrentSessionId(null);
     setPendingUserMessage(null);
     messagesOffsetRef.current = 0;
@@ -403,7 +410,7 @@ export function useChatSessionState({
       return;
     }
 
-    const prov = readSelectedProvider();
+    const prov = viewProvider ?? readSelectedProvider();
     const normalized = chatMessageToNormalized(pendingUserMessage, activeSessionId, prov);
     if (normalized) {
       sessionStore.appendRealtime(activeSessionId, normalized);
@@ -411,7 +418,7 @@ export function useChatSessionState({
 
     flushedPendingUserMessageRef.current = pendingUserMessage;
     setPendingUserMessage(null);
-  }, [activeSessionId, pendingUserMessage, sessionStore]);
+  }, [activeSessionId, pendingUserMessage, sessionStore, viewProvider]);
 
   const storeMessages = activeSessionId ? sessionStore.getMessages(activeSessionId) : NO_MESSAGES;
 
@@ -434,12 +441,12 @@ export function useChatSessionState({
       setPendingUserMessage(msg);
       return;
     }
-    const prov = readSelectedProvider();
+    const prov = viewProvider ?? readSelectedProvider();
     const normalized = chatMessageToNormalized(msg, activeSessionId, prov);
     if (normalized) {
       sessionStore.appendRealtime(activeSessionId, normalized);
     }
-  }, [activeSessionId, sessionStore]);
+  }, [activeSessionId, sessionStore, viewProvider]);
 
   // Mirrors the state into a ref so the two deferred scroll-to-bottom timers
   // can re-read it at fire time. An effect rather than assignments next to each
@@ -693,18 +700,21 @@ export function useChatSessionState({
 
   // Session replay/subscription remains active regardless of which main tab is
   // visible. Only persisted-history HTTP traffic is visibility-gated below.
+  // Keyed by id, not object identity: a sidebar upsert that hands back a new
+  // object for the same session must not subscribe again.
+  const subscribeSessionId = selectedSession && selectedProject ? selectedSession.id : null;
   useEffect(() => {
-    if (!selectedSession || !selectedProject || !ws) return;
+    if (!subscribeSessionId || !ws) return;
 
-    statusCheckSentAtRef.current.set(selectedSession.id, Date.now());
+    statusCheckSentAtRef.current.set(subscribeSessionId, Date.now());
     sendMessage({
       type: 'chat.subscribe',
       sessions: [{
-        sessionId: selectedSession.id,
-        lastSeq: lastSeqRef.current.get(selectedSession.id) ?? 0,
+        sessionId: subscribeSessionId,
+        lastSeq: lastSeqRef.current.get(subscribeSessionId) ?? 0,
       }],
     });
-  }, [lastSeqRef, selectedProject, selectedSession, sendMessage, statusCheckSentAtRef, ws]);
+  }, [lastSeqRef, subscribeSessionId, sendMessage, statusCheckSentAtRef, ws]);
 
   // Main session loading effect — store-based.
   //
@@ -728,7 +738,7 @@ export function useChatSessionState({
         return;
       }
 
-      resetStreamingState();
+      resetStreamingState?.();
       setCurrentSessionId(null);
       messagesOffsetRef.current = 0;
       setHasMoreMessages(false);
@@ -762,7 +772,7 @@ export function useChatSessionState({
 
     const sessionChanged = currentSessionId !== null && currentSessionId !== selectedSessionId;
     if (sessionChanged) {
-      resetStreamingState();
+      resetStreamingState?.();
     }
 
     // Reset pagination/scroll state

@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, useCallback, useMemo } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { PaletteOpsProvider } from '@/modules/command-palette';
@@ -10,6 +10,9 @@ import {
 import { useWebSocket } from '@/shared/context/WebSocketContext';
 import { useDeviceSettings } from '@/shared/hooks/useDeviceSettings';
 import { useVisualViewportKeyboardOffset } from '@/modules/project-workspace/hooks/useVisualViewportKeyboardOffset';
+import { PaneLayoutProvider, usePaneLayout } from '@/modules/project-workspace/split/PaneLayoutContext';
+import { SplitPaneActionsContext } from '@/shared/context/SplitPaneActionsContext';
+import { selectPaneSessionIds } from '@/modules/project-workspace/split/paneLayout';
 import ProjectWorkspaceShell from '@/modules/project-workspace/ProjectWorkspaceShell';
 import RunningFocusBoundary from '@/modules/project-workspace/RunningFocusBoundary';
 
@@ -20,7 +23,9 @@ export default function ProjectWorkspaceRoute() {
   return (
     <SessionProtectionProvider>
       <PaletteOpsProvider>
-        <MemoizedProjectWorkspaceRouteContent />
+        <PaneLayoutProvider>
+          <MemoizedProjectWorkspaceRouteContent />
+        </PaneLayoutProvider>
       </PaletteOpsProvider>
     </SessionProtectionProvider>
   );
@@ -35,6 +40,42 @@ function ProjectWorkspaceRouteContent() {
 
   useVisualViewportKeyboardOffset();
 
+  // Sessions on screen in split panes get no attention mark. One set per
+  // distinct list of ids, so focus changes and column drags keep it stable.
+  const { state: paneLayout, dispatch: dispatchPaneLayout, isCompact } = usePaneLayout();
+  const paneSessionKey = [...selectPaneSessionIds(paneLayout)].sort().join('\n');
+  const visibleSessionIds = useMemo<ReadonlySet<string>>(
+    () => new Set(paneSessionKey ? paneSessionKey.split('\n') : []),
+    [paneSessionKey],
+  );
+  const handleSessionRemoved = useCallback((removedSessionId: string) => {
+    dispatchPaneLayout({ type: 'sessionRemoved', sessionId: removedSessionId });
+  }, [dispatchPaneLayout]);
+  const handleProjectRemoved = useCallback((projectId: string) => {
+    dispatchPaneLayout({ type: 'projectRemoved', projectId });
+  }, [dispatchPaneLayout]);
+
+  // The sidebar's "Open in new pane"; withheld on a phone and in compact mode,
+  // where only one pane shows and a split would be hard to leave.
+  const splitPaneActions = useMemo(() => (isCompact || isMobile ? null : {
+    openInNewPane: (projectId: string, paneSessionId: string) => {
+      dispatchPaneLayout({ type: 'openInNewPane', projectId, sessionId: paneSessionId });
+    },
+  }), [dispatchPaneLayout, isCompact, isMobile]);
+
+  // Built once per real input change: a layout change re-renders this
+  // component, and the shell below must not re-render with it.
+  const shell = useMemo(() => (
+    <RunningFocusBoundary isMobile={isMobile} navigate={navigate}>
+      <ProjectWorkspaceShell
+        isMobile={isMobile}
+        ws={ws}
+        sendMessage={sendMessage}
+        navigate={navigate}
+      />
+    </RunningFocusBoundary>
+  ), [isMobile, navigate, sendMessage, ws]);
+
   return (
     <ProjectsStateProvider
       sessionId={sessionId}
@@ -42,15 +83,13 @@ function ProjectWorkspaceRouteContent() {
       subscribe={subscribe}
       isMobile={isMobile}
       isSessionProcessing={isSessionProcessing}
+      visibleSessionIds={visibleSessionIds}
+      onSessionRemoved={handleSessionRemoved}
+      onProjectRemoved={handleProjectRemoved}
     >
-      <RunningFocusBoundary isMobile={isMobile} navigate={navigate}>
-        <ProjectWorkspaceShell
-          isMobile={isMobile}
-          ws={ws}
-          sendMessage={sendMessage}
-          navigate={navigate}
-        />
-      </RunningFocusBoundary>
+      <SplitPaneActionsContext.Provider value={splitPaneActions}>
+        {shell}
+      </SplitPaneActionsContext.Provider>
     </ProjectsStateProvider>
   );
 }

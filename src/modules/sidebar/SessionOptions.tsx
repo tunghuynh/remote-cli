@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, Edit2, GitBranch, MoreHorizontal, Tags, Trash2, X } from 'lucide-react';
+import { Check, Columns2, Edit2, GitBranch, MoreHorizontal, Tags, Trash2, X } from 'lucide-react';
 import type { TFunction } from 'i18next';
 
 import { ActionMenu } from '@/shared/ui';
 import { cn } from '@/shared/utils';
 import type { LLMProvider } from '@/shared/types';
 import { useSessionForkingProviders } from '@/shared/hooks/useProviderCapabilities';
+import { useSplitPaneActions } from '@/shared/context/SplitPaneActionsContext';
 import { useProviderSessionIdCopy } from '@/modules/sidebar/hooks/useProviderSessionIdCopy';
 import SessionMetaDialog from '@/modules/sidebar/SessionMetaDialog';
 import type { SessionMeta } from '@/shared/session-meta';
@@ -77,6 +78,8 @@ export default function SessionOptions({
   // provider id here; the request is cached module-side, so every row shares one.
   const forkableProviders = useSessionForkingProviders();
   const canFork = Boolean(onFork) && forkableProviders.has(provider) && !isProcessing;
+  // Present only inside the workspace while its panes can be split.
+  const splitPaneActions = useSplitPaneActions();
 
   // While editing, dismiss only when the click lands outside the rename panel,
   // matching Escape and the cancel button.
@@ -171,6 +174,12 @@ export default function SessionOptions({
               label: 'Rename session',
               icon: Edit2,
               onSelect: () => onStartEditingSession(projectId, sessionId, sessionName),
+            }] : []),
+            ...(splitPaneActions && projectId !== null ? [{
+              key: 'open-in-pane',
+              label: 'Open in new pane',
+              icon: Columns2,
+              onSelect: () => splitPaneActions.openInNewPane(projectId, sessionId),
             }] : []),
             {
               key: 'meta',
