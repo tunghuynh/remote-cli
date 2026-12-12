@@ -16,7 +16,7 @@ export type KillAction = { kind: 'main' | 'agent' | 'process'; name: string; cou
 const isWorking = (state: string): boolean => state === 'running' || state === 'waiting';
 
 /**
- * The kill button of a box, or null when it has none: the session box and the "+N finished" fold never do, a finished box
+ * The kill button of a box, or null when it has none: the "+N finished" fold never does, a finished box
  * has nothing to kill, the unnamed "other" process group is not a thing to name, and a terminal session's agent cannot be
  * stopped (the server refuses it, so the client does not offer it). The same rules the server enforces.
  */

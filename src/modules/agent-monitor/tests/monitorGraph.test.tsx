@@ -36,7 +36,7 @@ const draw = async (sessions: AgentMonitorSession[], props: Partial<Parameters<t
 };
 
 describe('the graph\'s boxes and connectors', () => {
-  it('shows a placeholder first, then one box per session, main agent, agent, process group and the finished fold', async () => {
+  it('shows a placeholder first, then one box per session with its main agent, agent, process group and the finished fold', async () => {
     const onSelectNode = vi.fn();
     render(<LazyMonitorGraph sessions={[SESSION]} now={1_005_000} animate={false} onSelectNode={onSelectNode} />);
     expect(screen.getByTestId('monitor-graph-loading').getAttribute('aria-busy')).toBe('true');
@@ -44,9 +44,10 @@ describe('the graph\'s boxes and connectors', () => {
     await findGraph();
     expect(screen.queryByTestId('monitor-graph-loading')).toBeNull();
     const kinds = [...document.querySelectorAll('[data-node-id]')].map((element) => element.getAttribute('data-node-kind'));
-    expect(kinds).toEqual(['session', 'orchestrator', 'agent', 'agent', 'folded', 'process']);
-    expect(graphNode('session:s1')?.textContent).toContain('Review Alpha');
+    expect(kinds).toEqual(['orchestrator', 'agent', 'agent', 'folded', 'process']);
+    expect(graphNode('orch:s1')?.textContent).toContain('Review Alpha');
     expect(graphNode('orch:s1')?.textContent).toContain('orchestrator');
+    expect(graphNode('session:s1')).toBeNull();
     expect(graphNode('agent:s1:a1')?.textContent).toContain('review-code--alpha');
     expect(graphNode('agent:s1:a1')?.textContent).toContain('1.2k');
     expect(graphNode('folded:s1')?.textContent).toBe('+2 finished');
@@ -56,15 +57,14 @@ describe('the graph\'s boxes and connectors', () => {
 
   it('draws connector dots on the boxes and an edge for each parent-child pair; the fold has neither', async () => {
     await draw([SESSION]);
-    // The session has an outgoing dot only, the main agent one each side, the agents and the process group an incoming one.
+    // The main box has an outgoing dot only, the agents and the process group an incoming one.
     const handlesOf = (id: string) => [...(graphNode(id)?.closest('.react-flow__node')?.querySelectorAll('.react-flow__handle') ?? [])].map((handle) => handle.getAttribute('data-handlepos'));
-    expect(handlesOf('session:s1')).toEqual(['right']);
-    expect(handlesOf('orch:s1')).toEqual(['left', 'right']);
+    expect(handlesOf('orch:s1')).toEqual(['right']);
     expect(handlesOf('agent:s1:a1')).toEqual(['left']);
     expect(handlesOf('proc:s1:node')).toEqual(['left']);
     expect(handlesOf('folded:s1')).toEqual([]);
 
-    await waitFor(() => expect(graphEdge('session:s1>orch:s1')).not.toBeNull());
+    await waitFor(() => expect(graphEdge('orch:s1>agent:s1:a1')).not.toBeNull());
     expect(graphEdge('orch:s1>agent:s1:a1')?.getAttribute('data-edge-flowing')).toBe('true');
     expect(graphEdge('orch:s1>proc:s1:node')?.getAttribute('data-edge-kind')).toBe('process');
     // Lines are decoration for a screen reader: the boxes carry the names and states.
@@ -79,7 +79,7 @@ describe('the graph\'s boxes and connectors', () => {
     expect(agent.getAttribute('aria-pressed')).toBe('false');
     expect(agent.getAttribute('aria-label')).toBe('Agent ba--alpha (Waiting for permission): focus it');
     expect(agent.dataset.nodeState).toBe('waiting');
-    expect(graphNode('session:s1')?.getAttribute('aria-label')).toBe('Session Review Alpha: show it');
+    expect(graphNode('orch:s1')?.getAttribute('aria-label')).toBe('Session Review Alpha: show it');
     expect(graphNode('proc:s1:node')?.getAttribute('aria-label')).toBe('Child processes node: 3 running, 200 MB of memory');
     // The fold is not a control.
     expect(graphNode('folded:s1')?.getAttribute('role')).toBe('img');
@@ -119,17 +119,15 @@ describe('the graph\'s boxes and connectors', () => {
 });
 
 describe('clicks, keys and focus', () => {
-  it('a click on a session box reports it with a null node id; on any other box with that box\'s id', async () => {
+  it('a click on a box reports the session and that box\'s id', async () => {
     const { onSelectNode } = await draw([SESSION]);
-    fireEvent.click(graphNode('session:s1')!);
-    expect(onSelectNode).toHaveBeenLastCalledWith('s1', null);
     fireEvent.click(graphNode('orch:s1')!);
     expect(onSelectNode).toHaveBeenLastCalledWith('s1', 'orch:s1');
     fireEvent.click(graphNode('agent:s1:a1')!);
     expect(onSelectNode).toHaveBeenLastCalledWith('s1', 'agent:s1:a1');
     fireEvent.click(graphNode('proc:s1:node')!);
     expect(onSelectNode).toHaveBeenLastCalledWith('s1', 'proc:s1:node');
-    expect(onSelectNode).toHaveBeenCalledTimes(4);
+    expect(onSelectNode).toHaveBeenCalledTimes(3);
   });
 
   it('Enter and Space select a box once each, and the fold does nothing', async () => {
@@ -212,7 +210,7 @@ describe('dragging a box', () => {
     expect(positionOf('agent:s1:a1')).toBe(dragged);
     expect(positionOf('agent:s1:a2')).toBe(untouched);
     // The new box sits in the leaf column at the layout's row, not where the dragged one is.
-    expect(positionOf('agent:s1:a3')).toMatch(/^translate\(356px,/);
+    expect(positionOf('agent:s1:a3')).toMatch(/^translate\(208px,/);
   });
 
   it('forgets the position of a box that left: back in the picture it starts from the layout again', async () => {
@@ -263,12 +261,12 @@ describe('a snapshot refresh', () => {
     const flow = document.querySelector('.react-flow');
 
     rerender(<LazyMonitorGraph sessions={[SESSION, makeSession({ id: 's2', label: 'Other' })]} now={1_005_000} animate={false} onSelectNode={vi.fn()} />);
-    await findGraphNode('session:s2');
+    await findGraphNode('orch:s2');
     expect(document.querySelector('.react-flow')).not.toBe(flow);
 
     rerender(<LazyMonitorGraph sessions={[makeSession({ id: 's2', label: 'Other' })]} now={1_005_000} animate={false} onSelectNode={vi.fn()} />);
-    await waitFor(() => expect(graphNode('session:s1')).toBeNull());
-    expect(graphNode('session:s2')).not.toBeNull();
+    await waitFor(() => expect(graphNode('orch:s1')).toBeNull());
+    expect(graphNode('orch:s2')).not.toBeNull();
   });
 
   it('starts a fresh, fitted view when the child process boxes are turned on or off (they would sit outside a view fitted without them)', async () => {
@@ -281,10 +279,9 @@ describe('a snapshot refresh', () => {
     expect(document.querySelector('.react-flow')).not.toBe(flow);
   });
 
-  it('puts boxes where the layout says at first: left to right, session then main agent then leaves', async () => {
+  it('puts boxes where the layout says at first: left to right, the main box then the leaves', async () => {
     await draw([SESSION]);
     const xOf = (id: string) => Number(/translate\(([-\d.]+)px/.exec(graphNode(id)?.closest<HTMLElement>('.react-flow__node')?.style.transform ?? '')?.[1]);
-    expect(xOf('session:s1')).toBeLessThan(xOf('orch:s1'));
     expect(xOf('orch:s1')).toBeLessThan(xOf('agent:s1:a1'));
     expect(xOf('agent:s1:a1')).toBe(xOf('proc:s1:node'));
   });
@@ -294,7 +291,6 @@ describe('motion', () => {
   it('flows a working edge and animates the working boxes only with motion on', async () => {
     const { rerender } = await draw([SESSION], { animate: true });
     expect(graphEdge('orch:s1>agent:s1:a1')?.getAttribute('class')).toContain('monitor-edge-flow');
-    expect(graphEdge('session:s1>orch:s1')?.getAttribute('class')).toContain('monitor-edge-flow');
     expect(graphNode('agent:s1:a1')?.querySelector('.monitor-spin')).not.toBeNull();
     expect(graphNode('agent:s1:a1')?.querySelector('.monitor-pulse')).not.toBeNull();
     expect(graphNode('agent:s1:a2')?.querySelector('.monitor-blink')).not.toBeNull();

@@ -48,7 +48,6 @@
     "title": "Live graph",
     "empty": "Nothing is running.",
     "noProject": "no folder",
-    "orchestrator": "orchestrator",
     "mainAgent": "main agent",
     "stat": {
       "elapsed": "Elapsed {{value}}",

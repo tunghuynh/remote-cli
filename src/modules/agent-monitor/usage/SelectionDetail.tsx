@@ -55,7 +55,7 @@ function SessionRows({ session, now }: { session: AgentMonitorSession; now: numb
 export function SelectionDetail({ selection, now, onOpenActivity }: SelectionDetailProps) {
   const { t } = useTranslation('agentMonitor');
   const title = selection.kind === 'session'
-    ? (selection.main ? selection.session.orchestrator.name : selection.session.label)
+    ? selection.session.label
     : selection.kind === 'agent' ? selection.agent.name : (selection.group.name || t('graph.processOther'));
 
   return (

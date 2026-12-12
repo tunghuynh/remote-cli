@@ -25,9 +25,9 @@ export type MonitorGraphProps = {
   now: number;
   /** Motion on (the user did not ask for less, and the tab is visible). Off: colour only. */
   animate: boolean;
-  /** The id of the focused box (`session:`, `orch:`, `agent:` or `proc:` ids, see `layoutMonitorTree`), drawn with a ring; null = none. */
+  /** The id of the focused box (`orch:`, `agent:` or `proc:` ids, or a `session:` id for the main box, see `layoutMonitorTree`), drawn with a ring; null = none. */
   highlightId?: string | null;
-  /** A click (or Enter/Space) on a box. `nodeId` is null for a session box, else the id of the orchestrator, agent or process box. */
+  /** A click (or Enter/Space) on a box. `nodeId` is the id of the main, agent or process box. */
   onSelectNode: (sessionId: string, nodeId: string | null) => void;
   /** Fill the pane (the single-session view) instead of the overview's fixed height. */
   fill?: boolean;
@@ -37,7 +37,6 @@ export type MonitorGraphProps = {
 
 // Stable references, defined once: React Flow re-creates every node and edge component when these objects change.
 const NODE_TYPES: NodeTypes = {
-  session: MonitorFlowCardNode,
   orchestrator: MonitorFlowCardNode,
   agent: MonitorFlowCardNode,
   folded: MonitorFlowCardNode,
@@ -48,7 +47,7 @@ const EDGE_TYPES: EdgeTypes = { monitor: MonitorFlowEdge };
 const ZOOM_KEYS = ['Control', 'Meta'];
 
 /**
- * The live graph, one tree per session, drawn by React Flow: the session is the root, then its orchestrator, then the leaves
+ * The live graph, one tree per session, drawn by React Flow: the session and its main agent are one root box, then the leaves
  * (the level-2 agents, the "+N finished" fold and the groups of child OS processes). Boxes can be dragged and the view
  * panned and zoomed; nothing can be connected or deleted by hand. `layoutMonitorTree` supplies the INITIAL positions.
  *
@@ -85,7 +84,7 @@ export function MonitorGraph({ sessions, now, animate, highlightId = null, onSel
   const { onNodeDragStart, onNodeDragStop, isDragging } = useDragClickGuard();
   const onSelect = useCallback((node: GraphNode) => {
     if (isDragging()) return;
-    onSelectNode(node.sessionId, node.kind === 'session' ? null : node.id);
+    onSelectNode(node.sessionId, node.id);
   }, [isDragging, onSelectNode]);
   const env = useMemo<MonitorFlowEnv>(() => ({ now, animate, highlightId, onSelect }), [now, animate, highlightId, onSelect]);
 
