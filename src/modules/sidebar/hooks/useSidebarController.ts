@@ -104,7 +104,7 @@ export function useSidebarController({
   setSidebarVisible,
   sidebarVisible,
   keepProjectsExpanded = false,
-  initialSearchMode = 'projects',
+  initialSearchMode = 'conversations',
 }: UseSidebarControllerArgs) {
   const paletteOps = usePaletteOps();
   // Remember whether a saved set existed before the first persistence effect.
@@ -170,6 +170,8 @@ export function useSidebarController({
   const [showVersionModal, setShowVersionModal] = useState(false);
   const [providerFilter, setProviderFilter] = useState<ConversationProviderFilter>('all');
   const [tagFilter, setTagFilter] = useState<string | null>(null);
+  // The project whose conversations the list shows; null = all projects. Kept for this visit only, never stored.
+  const [projectFilter, setProjectFilterState] = useState<string | null>(null);
   const [searchMode, setSearchMode] = useState<SidebarSearchMode>(initialSearchMode);
   const [conversationResults, setConversationResults] = useState<ConversationSearchResults | null>(null);
   const [isSearching, setIsSearching] = useState(false);
@@ -324,7 +326,7 @@ export function useSidebarController({
     try {
       if (providerFilter !== 'all') {
         const rows = await collectProviderConversations(providerFilter, async pageOffset => {
-          const response = await api.recentConversations({ limit: 40, offset: pageOffset });
+          const response = await api.recentConversations({ limit: 40, offset: pageOffset, projectId: projectFilter ?? undefined });
           if (!response.ok) throw new Error(`Failed to load conversation metadata: ${response.status}`);
           const payload = (await response.json()) as RecentConversationsApiPayload;
           return { conversations: Array.isArray(payload.data?.conversations) ? payload.data.conversations : [], hasMore: Boolean(payload.data?.hasMore) };
@@ -335,7 +337,7 @@ export function useSidebarController({
         setRecentConversationsHasMore(false);
         return;
       }
-      const response = await api.recentConversations({ limit: 40, offset });
+      const response = await api.recentConversations({ limit: 40, offset, projectId: projectFilter ?? undefined });
       if (!response.ok) {
         throw new Error(`Failed to load recent conversations: ${response.status}`);
       }
@@ -374,7 +376,7 @@ export function useSidebarController({
         setIsLoadingMoreRecentConversations(false);
       }
     }
-  }, [providerFilter]);
+  }, [providerFilter, projectFilter]);
 
   const reloadRecentConversations = useCallback(() => {
     void fetchRecentConversationsPage(0, false);
@@ -499,15 +501,12 @@ export function useSidebarController({
     }
   }, [conversationTags, tagFilter]);
 
+  // A project that is archived or deleted can no longer be a filter: fall back to all projects.
   useEffect(() => {
-    if (searchMode !== 'archived') {
-      return;
+    if (projectFilter && projects.length > 0 && !projects.some((project) => project.projectId === projectFilter)) {
+      setProjectFilterState(null);
     }
-
-    // Refresh archive contents when the archived tab opens so restore actions
-    // and background synchronizer updates are reflected without a full reload.
-    void fetchArchivedSessions();
-  }, [fetchArchivedSessions, searchMode]);
+  }, [projectFilter, projects]);
 
   useEffect(() => {
     setOptimisticStarByProjectId((previous) => {
@@ -882,56 +881,6 @@ export function useSidebarController({
     () => filterProjects(searchMode === 'running' ? runningProjects : sortedProjects, debouncedSearchQuery),
     [debouncedSearchQuery, runningProjects, searchMode, sortedProjects],
   );
-
-  const filteredArchivedSessions = useMemo(() => {
-    const normalizedSearch = debouncedSearchQuery.trim().toLowerCase();
-    if (!normalizedSearch) {
-      return archivedSessions;
-    }
-
-    return archivedSessions.filter((session) => {
-      const searchableFields = [
-        session.sessionTitle,
-        session.projectDisplayName,
-        session.projectPath ?? '',
-        session.provider,
-      ];
-
-      return searchableFields.some((value) => value.toLowerCase().includes(normalizedSearch));
-    });
-  }, [archivedSessions, debouncedSearchQuery]);
-
-  const filteredArchivedProjects = useMemo(() => {
-    const normalizedSearch = debouncedSearchQuery.trim().toLowerCase();
-    if (!normalizedSearch) {
-      return archivedProjects;
-    }
-
-    return archivedProjects.filter((project) => {
-      const projectMatches = [
-        project.displayName,
-        project.fullPath || '',
-      ].some((value) => value.toLowerCase().includes(normalizedSearch));
-
-      if (projectMatches) {
-        return true;
-      }
-
-      return getAllSessions(project).some((session) => {
-        const sessionSummary =
-          typeof session.summary === 'string' && session.summary.trim().length > 0
-            ? session.summary
-            : typeof session.name === 'string'
-              ? session.name
-              : '';
-
-        return [
-          sessionSummary,
-          session.__provider,
-        ].some((value) => value.toLowerCase().includes(normalizedSearch));
-      });
-    });
-  }, [archivedProjects, debouncedSearchQuery]);
 
   // Keyed by projectId so the rename survives display-name mutations that arrive
   // while the input is open.
@@ -1392,10 +1341,10 @@ export function useSidebarController({
     showVersionModal,
     filteredProjects,
     runningSessionsCount,
-    archivedProjects: filteredArchivedProjects,
-    archivedSessions: filteredArchivedSessions,
-    archivedSessionsCount: archivedProjects.length + archivedSessions.length,
+    archivedProjects,
+    archivedSessions,
     isArchivedSessionsLoading,
+    reloadArchive: fetchArchivedSessions,
     recentConversations: visibleConversations,
     conversationTags,
     tagFilter,
@@ -1451,7 +1400,18 @@ export function useSidebarController({
       setConversationResults(null);
       setProviderFilter(value);
     },
-    conversationResults: filterConversationSearch(conversationResults, providerFilter),
+    projectFilter,
+    setProjectFilter: (value: string | null) => {
+      if (value === projectFilter) return;
+      recentConversationsSeqRef.current += 1;
+      searchSeqRef.current += 1;
+      setRecentConversations([]);
+      setRecentConversationsTotal(0);
+      setRecentConversationsHasMore(false);
+      setConversationResults(null);
+      setProjectFilterState(value);
+    },
+    conversationResults: filterConversationSearch(conversationResults, providerFilter, projectFilter),
     isSearching,
     searchProgress,
     clearConversationResults: useCallback(() => {

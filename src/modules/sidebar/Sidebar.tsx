@@ -9,7 +9,9 @@ import { useSidebarController } from '@/modules/sidebar/hooks/useSidebarControll
 import { useTaskMaster, useTasksSettings } from '@/modules/task-master';
 import { usePaletteOps } from '@/modules/command-palette';
 import { useBackgroundSessionIdSet, useBusySessionIdSet } from '@/shared/context/SessionProtectionContext';
+import { createProjectRequest } from '@/modules/project-creation-wizard';
 import type { LLMProvider, LoadingProgress, MCPServerStatus, Project, ProjectSession, SidebarProjectListProps } from '@/shared/types';
+import { startConversationInFolder } from '@/modules/sidebar/utils/startConversationInFolder';
 import SidebarCollapsed from '@/modules/sidebar/SidebarCollapsed';
 import SidebarContent from '@/modules/sidebar/SidebarContent';
 import SidebarModals from '@/modules/sidebar/SidebarModals';
@@ -85,7 +87,6 @@ function Sidebar({
     isSidebarCollapsed,
     isProjectExpanded,
     activeRename,
-    showNewProject,
     initialSessionsLoaded,
     currentTime,
     isRefreshing,
@@ -94,13 +95,14 @@ function Sidebar({
     setSearchMode,
     providerFilter,
     setProviderFilter,
+    projectFilter,
+    setProjectFilter,
     conversationTags,
     tagFilter,
     setTagFilter,
     conversationResults,
     isSearching,
     searchProgress,
-    clearConversationResults,
     runningSessionsCount,
     deletingProjects,
     pendingDeletion,
@@ -108,10 +110,9 @@ function Sidebar({
     filteredProjects,
     archivedProjects,
     archivedSessions,
-    archivedSessionsCount,
+    reloadArchive,
     isArchivedSessionsLoading,
     recentConversations,
-    recentConversationsTotal,
     recentConversationsHasMore,
     isRecentConversationsLoading,
     isLoadingMoreRecentConversations,
@@ -149,7 +150,6 @@ function Sidebar({
     forkSession,
     collapseSidebar: handleCollapseSidebar,
     expandSidebar: handleExpandSidebar,
-    setShowNewProject,
     setSearchFilter,
     setPendingDeletion,
     setShowVersionModal,
@@ -191,7 +191,7 @@ function Sidebar({
   // A new chat is not a running one: starting it leaves the Running tab, or the overview would stay over the new chat.
   const handleRunningNewSession = useCallback((project: Project) => {
     onNewSession(project);
-    setSearchMode('projects');
+    setSearchMode('conversations');
   }, [onNewSession, setSearchMode]);
 
   useEffect(() => {
@@ -203,9 +203,13 @@ function Sidebar({
     document.body.classList.toggle('pwa-mode', isPWA);
   }, [isPWA]);
 
-  const handleProjectCreated = () => {
-    void paletteOps.refreshProjects();
-  };
+  const handleStartInFolder = useCallback((path: string) => startConversationInFolder(path, {
+    projects,
+    createProject: (folder) => createProjectRequest({ path: folder }),
+    refreshProjects: () => paletteOps.refreshProjects(),
+    startConversation: onNewSession,
+    failureMessage: t('newConversation.failed', 'Could not open that folder.'),
+  }), [onNewSession, paletteOps, projects, t]);
 
   // Stable so memo() on the row components can bail out; an inline arrow here
   // would give every row a new callback on each sidebar render.
@@ -268,12 +272,28 @@ function Sidebar({
     <>
         <SidebarModals
           projects={projects}
+          workspaces={{
+            isProjectStarred,
+            deletingProjects,
+            onToggleStar: toggleStarProject,
+            onRename: handleSaveProjectName,
+            onRemove: requestProjectDelete,
+          }}
+          archive={{
+            archivedProjects,
+            archivedSessions,
+            isLoading: isArchivedSessionsLoading,
+            onReload: reloadArchive,
+            onRestoreProject: restoreArchivedProject,
+            onOpenSession: openArchivedSession,
+            onRestoreSession: restoreArchivedSession,
+            onDeleteSession: (session) => {
+              showDeleteSessionConfirmation(session.sessionId, session.sessionTitle, { isArchived: true });
+            },
+          }}
         showSettings={showSettings}
         settingsInitialTab={settingsInitialTab}
         onCloseSettings={onCloseSettings}
-        showNewProject={showNewProject}
-        onCloseNewProject={() => setShowNewProject(false)}
-        onProjectCreated={handleProjectCreated}
         pendingDeletion={pendingDeletion}
         onCancelDeletion={() => setPendingDeletion(null)}
         onConfirmDeleteProject={confirmDeleteProject}
@@ -302,17 +322,11 @@ function Sidebar({
       ) : (
         <>
         <SidebarContent
-            isPWA={isPWA}
             isMobile={isMobile}
             isLoading={isLoading}
             projects={projects}
             runningSessionsCount={runningSessionsCount}
-            archivedProjects={archivedProjects}
-            archivedSessions={archivedSessions}
-            archivedSessionsCount={archivedSessionsCount}
-            isArchivedSessionsLoading={isArchivedSessionsLoading}
             recentConversations={recentConversations}
-            recentConversationsTotal={recentConversationsTotal}
             recentConversationsHasMore={recentConversationsHasMore}
             isRecentConversationsLoading={isRecentConversationsLoading}
             isLoadingMoreRecentConversations={isLoadingMoreRecentConversations}
@@ -321,10 +335,10 @@ function Sidebar({
             onSearchFilterChange={setSearchFilter}
             onClearSearchFilter={() => setSearchFilter('')}
             searchMode={searchMode}
-            onSearchModeChange={(mode) => {
-              setSearchMode(mode);
-              if (mode === 'projects') clearConversationResults();
-            }}
+            onSearchModeChange={setSearchMode}
+            projectFilter={projectFilter}
+            onProjectFilterChange={setProjectFilter}
+            onStartInFolder={handleStartInFolder}
             providerFilter={providerFilter}
             onProviderFilterChange={setProviderFilter}
             conversationTags={conversationTags}
@@ -333,18 +347,8 @@ function Sidebar({
             conversationResults={conversationResults}
             isSearching={isSearching}
             searchProgress={searchProgress}
-            onRestoreArchivedProject={restoreArchivedProject}
             onLoadMoreRecentConversations={loadMoreRecentConversations}
             onRetryRecentConversations={reloadRecentConversations}
-            onArchivedSessionClick={openArchivedSession}
-            onRestoreArchivedSession={restoreArchivedSession}
-            onDeleteArchivedSession={(session) => {
-              showDeleteSessionConfirmation(
-                session.sessionId,
-                session.sessionTitle,
-                { isArchived: true },
-              );
-            }}
             onConversationResultClick={(projectId: string | null, sessionId: string, provider: string, messageTimestamp?: string | null, messageSnippet?: string | null) => {
               // `projectId` (DB key) is the canonical identifier post-migration.
               // The server emits null when it can't resolve a project row for
@@ -376,7 +380,6 @@ function Sidebar({
               void refreshProjects();
             }}
             isRefreshing={isRefreshing}
-            onCreateProject={() => setShowNewProject(true)}
             onCollapseSidebar={handleCollapseSidebar}
             updateAvailable={updateAvailable}
             restartRequired={restartRequired}

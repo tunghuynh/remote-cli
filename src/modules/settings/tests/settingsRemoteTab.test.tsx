@@ -71,6 +71,8 @@ test('the tab list is exactly the known tabs with Remote work just before About'
     'Agent Profiles',
     'Models',
     'Appearance',
+    'Workspaces',
+    'Archive',
     'Git',
     'API & Tokens',
     'Voice',
