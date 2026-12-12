@@ -28,7 +28,7 @@ const value = (key: string) => screen.getByTestId(`detail-${key}`).textContent;
 
 describe('SelectionDetail', () => {
   it('a session: its state, how long it has run, what its whole process tree uses, its context, cache hit and tokens by agent', () => {
-    show({ kind: 'session', session, main: false });
+    show({ kind: 'session', session });
     expect(screen.getByTestId('detail-title').textContent).toBe('Review Alpha');
     expect(value('state')).toBe('Working');
     expect(value('elapsed')).toBe('1:05');
@@ -43,14 +43,8 @@ describe('SelectionDetail', () => {
     expect(within(bars).getByText('qa')).toBeTruthy();
   });
 
-  it('the main agent shows the same numbers under its own name', () => {
-    show({ kind: 'session', session, main: true });
-    expect(screen.getByTestId('detail-title').textContent).toBe('orchestrator');
-    expect(value('cpu')).toBe('62%');
-  });
-
   it('a session whose usage is not known yet shows dashes for CPU, memory and processes, never zeros', () => {
-    show({ kind: 'session', session: { ...session, usage: undefined, cacheHitRatio: null, orchestrator: { ...session.orchestrator, contextTokens: null } }, main: false });
+    show({ kind: 'session', session: { ...session, usage: undefined, cacheHitRatio: null, orchestrator: { ...session.orchestrator, contextTokens: null } } });
     expect(value('cpu')).toBe('—');
     expect(value('memory')).toBe('—');
     expect(value('processes')).toBe('—');

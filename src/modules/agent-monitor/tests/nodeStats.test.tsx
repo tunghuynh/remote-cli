@@ -37,26 +37,31 @@ const draw = async (sessions: AgentMonitorSession[]) => {
 const chips = (id: string) => within(graphNode(id) as HTMLElement).queryAllByRole('img').map((chip) => chip.getAttribute('aria-label'));
 
 describe('the chips on a box', () => {
-  it('a session says how long it ran and what its whole process tree uses', async () => {
+  it('the box says how long the session ran, how much context the main agent holds, and what the whole process tree uses', async () => {
     await draw([SESSION]);
-    expect(chips('session:s1')).toEqual(['Elapsed 0:05', 'CPU 12%', 'Memory 340 MB']);
+    expect(chips('orch:s1')).toEqual(['Elapsed 0:05', 'Context 42k', 'CPU 12%', 'Memory 340 MB']);
   });
 
   it('a session whose usage is not known yet has no CPU or memory chip, never a zero', async () => {
     await draw([{ ...SESSION, usage: undefined }]);
-    expect(chips('session:s1')).toEqual(['Elapsed 0:05']);
-    expect(graphNode('session:s1')?.textContent).not.toContain('0%');
+    expect(chips('orch:s1')).toEqual(['Elapsed 0:05', 'Context 42k']);
+    expect(graphNode('orch:s1')?.textContent).not.toContain('0%');
   });
 
   it('a session shows CPU as unmeasured ("—") until the second sample, not 0', async () => {
     await draw([{ ...SESSION, usage: { cpuPercent: null, rssBytes: 340 * MB, processCount: 5 } }]);
-    expect(chips('session:s1')).toEqual(['Elapsed 0:05', 'CPU —', 'Memory 340 MB']);
+    expect(chips('orch:s1')).toEqual(['Elapsed 0:05', 'Context 42k', 'CPU —', 'Memory 340 MB']);
   });
 
-  it('the main agent says how long it works, how much context it holds, and its last tool', async () => {
+  it('the box shows the main agent\'s last tool, else the name of a profile\'s main agent, and never a "Main agent" label', async () => {
     await draw([SESSION]);
-    expect(chips('orch:s1')).toEqual(['Elapsed 0:05', 'Context 42k']);
     expect(graphNode('orch:s1')?.textContent).toContain('▸ Read');
+    cleanup();
+    await draw([{ ...SESSION, orchestrator: { ...SESSION.orchestrator, lastToolName: null } }]);
+    expect(graphNode('orch:s1')?.textContent).toContain('orchestrator');
+    cleanup();
+    await draw([{ ...SESSION, orchestrator: { ...SESSION.orchestrator, fromProfile: false, name: 'Main agent', lastToolName: null } }]);
+    expect(graphNode('orch:s1')?.textContent).not.toContain('Main agent');
   });
 
   it('an agent says elapsed, tokens and tool calls; a finished one stops its clock at its end', async () => {
@@ -81,7 +86,7 @@ describe('the chips on a box', () => {
     const chip = screen.getAllByRole('img', { name: 'Tokens 1.2k' })[0];
     expect(chip.textContent).toBe('1.2k');
     expect(chip.getAttribute('title')).toBe('Tokens 1.2k');
-    for (const id of ['session:s1', 'orch:s1', 'agent:s1:a1', 'proc:s1:node']) {
+    for (const id of ['orch:s1', 'agent:s1:a1', 'proc:s1:node']) {
       expect(within(graphNode(id) as HTMLElement).queryAllByRole('button')).toEqual([]);
     }
   });

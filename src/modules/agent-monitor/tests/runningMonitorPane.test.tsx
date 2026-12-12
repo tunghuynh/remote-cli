@@ -65,15 +65,14 @@ const mount = async (snapshot: AgentMonitorSnapshot = WORKING) => {
 const node = (id: string) => graphNode(id) as HTMLElement;
 
 describe('the overview pane', () => {
-  it('shows the tree of one session, rooted at the session: main agent and each agent with its state, no server box', async () => {
+  it('shows the tree of one session, one box for the session and its main agent, and each agent with its state, no server box', async () => {
     stubReducedMotion(true);
     await mount();
 
     expect(screen.getByTestId('running-pane').dataset.pane).toBe('overview');
     expect(node('server')).toBeNull();
-    expect(node('session:s1').dataset.nodeKind).toBe('session');
-    expect(node('session:s1').textContent).toContain('Review Alpha');
-    expect(node('orch:s1').textContent).toContain('orchestrator');
+    expect(node('session:s1')).toBeNull();
+    expect(node('orch:s1').textContent).toContain('Review Alpha');
     expect(node('orch:s1').textContent).toContain('▸ Read');
     expect(node('agent:s1:tu-1').dataset.nodeState).toBe('running');
     expect(node('agent:s1:tu-2').dataset.nodeState).toBe('waiting');

@@ -4,8 +4,8 @@ import type { AgentMonitorNode, AgentMonitorProcessGroup, AgentMonitorSession, A
 
 /** What the focused node is, resolved against the latest snapshot. */
 export type Selection =
-  /** A session, or its main agent (`main`): the two share one process, so they share one detail. */
-  | { kind: 'session'; session: AgentMonitorSession; main: boolean }
+  /** A session, or its main agent: the two are one box and share one process, so they share one detail. */
+  | { kind: 'session'; session: AgentMonitorSession }
   | { kind: 'agent'; session: AgentMonitorSession; agent: AgentMonitorNode }
   | { kind: 'process'; session: AgentMonitorSession; group: AgentMonitorProcessGroup };
 
@@ -20,8 +20,7 @@ export function resolveSelection(snapshot: AgentMonitorSnapshot, focus: RunningF
   if (!session) return null;
   const { nodeKey } = focus;
 
-  if (nodeKey === null || nodeKey === `folded:${session.id}`) return { kind: 'session', session, main: false };
-  if (nodeKey === orchestratorNodeId(session.id)) return { kind: 'session', session, main: true };
+  if (nodeKey === null || nodeKey === `folded:${session.id}` || nodeKey === orchestratorNodeId(session.id)) return { kind: 'session', session };
 
   const agent = session.agents.find((candidate) => agentNodeId(session.id, candidate.id) === nodeKey);
   if (agent) return { kind: 'agent', session, agent };

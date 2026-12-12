@@ -20,7 +20,7 @@ describe('toFlowNodes', () => {
 
   it('has one node per layout box, with the layout\'s id, kind as type, position and size', () => {
     expect(nodes.map((node) => node.id)).toEqual(layout.nodes.map((box) => box.id));
-    expect(nodes.map((node) => node.type)).toEqual(['session', 'orchestrator', 'agent', 'agent', 'folded', 'process']);
+    expect(nodes.map((node) => node.type)).toEqual(['orchestrator', 'agent', 'agent', 'folded', 'process']);
     layout.nodes.forEach((box, index) => {
       expect(nodes[index].position).toEqual({ x: box.x, y: box.y });
       expect(nodes[index]).toMatchObject({ width: box.w, height: box.h });
@@ -28,10 +28,9 @@ describe('toFlowNodes', () => {
     });
   });
 
-  it('declares a connector exactly where an edge starts or ends: the session only an outgoing one, the main agent both, a leaf an incoming one, the fold none', () => {
+  it('declares a connector exactly where an edge starts or ends: the main box only an outgoing one, a leaf an incoming one, the fold none', () => {
     const handlesOf = (id: string) => nodes.find((node) => node.id === id)?.handles?.map((handle) => handle.type);
-    expect(handlesOf('session:s1')).toEqual(['source']);
-    expect(handlesOf('orch:s1')).toEqual(['target', 'source']);
+    expect(handlesOf('orch:s1')).toEqual(['source']);
     expect(handlesOf('agent:s1:a1')).toEqual(['target']);
     expect(handlesOf('proc:s1:node')).toEqual(['target']);
     expect(handlesOf('folded:s1')).toEqual([]);

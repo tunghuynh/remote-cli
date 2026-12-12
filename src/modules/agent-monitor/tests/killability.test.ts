@@ -20,11 +20,11 @@ describe('which boxes have a kill button', () => {
   });
   const all = boxes(session);
 
-  it('the main agent and a working sub-agent do; the session box does not', () => {
+  it('the main box and a working sub-agent do; the fold does not', () => {
     expect(killAction(all.get('orch:s1') as GraphNode)).toEqual({ kind: 'main', name: 'orchestrator', count: 0 });
     expect(killAction(all.get('agent:s1:a-run') as GraphNode)?.kind).toBe('agent');
     expect(killAction(all.get('agent:s1:a-wait') as GraphNode)?.kind).toBe('agent');
-    expect(killAction(all.get('session:s1') as GraphNode)).toBeNull();
+    expect(killAction(all.get('folded:s1') as GraphNode)).toBeNull();
   });
 
   it('a finished agent has nothing to kill', () => {
