@@ -11,9 +11,9 @@ import { PROVIDER_LABELS, createSessionViewModel, formatCompactAge } from '@/mod
 import { useCompactSidebar } from '@/modules/sidebar/hooks/useCompactSidebar';
 import { useProviderSessionIdCopy } from '@/modules/sidebar/hooks/useProviderSessionIdCopy';
 import SessionOptions from '@/modules/sidebar/SessionOptions';
-import SessionMetaBadges, { SessionColorStripe } from '@/shared/ui/SessionMetaBadges';
+import SessionMetaBadges from '@/shared/ui/SessionMetaBadges';
 import SessionMetaDialog from '@/modules/sidebar/SessionMetaDialog';
-import { readSessionMeta } from '@/shared/session-meta';
+import { SESSION_COLOR_STRIPE, readSessionMeta } from '@/shared/session-meta';
 
 type SidebarSessionItemProps = {
   project: Project;
@@ -194,11 +194,11 @@ function SidebarSessionItem({
               ? 'border-green-500/30 bg-green-50/5 dark:bg-green-900/5'
               : 'border-border/30',
             isChecked && 'border-primary/40 bg-primary/10',
+            sessionMeta.color && SESSION_COLOR_STRIPE[sessionMeta.color],
           )}
           onClick={isSelecting ? (isSelectable ? toggleSelected : undefined) : selectMobileSession}
           onKeyDown={isSelecting ? handleSelectionKeyDown : undefined}
         >
-          <SessionColorStripe color={sessionMeta.color} />
           <div className="flex items-center gap-1.5">
             {selectionIcon}
             <div
@@ -440,6 +440,7 @@ function SidebarSessionItem({
                 ? 'border-green-500/30 bg-green-50/5 hover:bg-green-50/10 dark:bg-green-900/5 dark:hover:bg-green-900/10'
                 : 'hover:bg-accent/50',
             isChecked && 'border-primary/40 bg-primary/10',
+            sessionMeta.color && SESSION_COLOR_STRIPE[sessionMeta.color],
           )}
           // Left-click keeps in-app navigation; Ctrl/Cmd/middle-click and the
           // native right-click menu use the href to open a new tab/window.
@@ -459,7 +460,6 @@ function SidebarSessionItem({
           }}
           onKeyDown={isSelecting ? handleSelectionKeyDown : undefined}
         >
-          <SessionColorStripe color={sessionMeta.color} />
           <div className="flex w-full min-w-0 items-center gap-2">
             {selectionIcon}
             <div

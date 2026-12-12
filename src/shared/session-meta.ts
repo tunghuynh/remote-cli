@@ -24,6 +24,21 @@ export const SESSION_COLOR_FILL: Record<SessionColor, string> = {
   pink: 'bg-pink-500',
 };
 
+/**
+ * A conversation's colour as its row's left border. A border on the rounded row follows the row's corners, so it
+ * reads as a soft edge rather than a hard bar; the status dot sits in the list's gutter, clear of it.
+ */
+export const SESSION_COLOR_STRIPE: Record<SessionColor, string> = {
+  red: 'border-l-[3px] border-l-red-500',
+  orange: 'border-l-[3px] border-l-orange-500',
+  amber: 'border-l-[3px] border-l-amber-500',
+  green: 'border-l-[3px] border-l-green-500',
+  teal: 'border-l-[3px] border-l-teal-500',
+  blue: 'border-l-[3px] border-l-blue-500',
+  purple: 'border-l-[3px] border-l-purple-500',
+  pink: 'border-l-[3px] border-l-pink-500',
+};
+
 export const SESSION_META_EVENT = 'remotecli:session-meta';
 
 export type SessionMetaEventDetail = { sessionId: string; meta: SessionMeta };

@@ -7,8 +7,8 @@ import { cn } from '@/shared/utils';
 import type { ProjectSession, RecentConversationListItem, SessionRowActions } from '@/shared/types';
 import { formatCompactAge, PROVIDER_LABELS } from '@/modules/sidebar/utils/sidebarProjectFormatting';
 import SessionOptions from '@/modules/sidebar/SessionOptions';
-import SessionMetaBadges, { SessionColorStripe } from '@/shared/ui/SessionMetaBadges';
-import { readSessionMeta } from '@/shared/session-meta';
+import SessionMetaBadges from '@/shared/ui/SessionMetaBadges';
+import { SESSION_COLOR_STRIPE, readSessionMeta } from '@/shared/session-meta';
 
 type SidebarRecentConversationsProps = {
   conversations: RecentConversationListItem[];
@@ -124,14 +124,16 @@ export default function SidebarRecentConversations({
           };
 
           return (
-            <div key={conversation.sessionId} className="group relative">
+            // The left padding is the status dot's gutter, as the indented Projects list has it: the dot never
+            // sits on the row or its colour border.
+            <div key={conversation.sessionId} className="group relative pl-3">
               {/*
                 * Only the amber "needs attention" dot, and the spinner below. The
                 * Projects row also has a green dot for a session touched recently,
                 * which carries no information in a list ordered by recency.
                 */}
               {showAttentionIndicator && (
-                <div className="absolute left-0 top-1/2 -translate-x-1 -translate-y-1/2 transform">
+                <div className="absolute left-0.5 top-1/2 -translate-y-1/2 transform">
                   <Tooltip
                     content={t('tooltips.attentionRequiredIndicator', { defaultValue: 'Session needs attention' })}
                     position="right"
@@ -154,9 +156,10 @@ export default function SidebarRecentConversations({
                   isSelected
                     ? 'bg-primary/10 text-foreground'
                     : 'text-foreground hover:bg-accent/60',
+                  readSessionMeta(conversation).color
+                    && SESSION_COLOR_STRIPE[readSessionMeta(conversation).color as keyof typeof SESSION_COLOR_STRIPE],
                 )}
               >
-                <SessionColorStripe color={readSessionMeta(conversation).color} />
                 {/* The icon is the row's only provider marker: it names the provider on hover and to screen readers. */}
                 <span
                   title={PROVIDER_LABELS[conversation.provider]}
@@ -176,37 +179,40 @@ export default function SidebarRecentConversations({
                     </span>
                     <SessionMetaBadges meta={readSessionMeta(conversation)} className="flex-shrink-0" />
                   </span>
-                  <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[10px] leading-3 text-muted-foreground">
-                    <span className="truncate">{conversation.projectDisplayName}</span>
-                    {isProcessing ? (
-                      <>
-                        <span className="flex-shrink-0 text-muted-foreground/40">·</span>
-                        <Tooltip content={t('tooltips.processingSessionIndicator', 'Processing session')} position="top">
-                          <Loader2 className="h-3 w-3 flex-shrink-0 animate-spin" />
-                        </Tooltip>
-                      </>
-                    ) : hasBackgroundWork ? (
-                      // No spinner: nothing is responding. The purple of the
-                      // workflow and agent cards says what is still running.
-                      <>
-                        <span className="flex-shrink-0 text-muted-foreground/40">·</span>
-                        <Tooltip content={t('tooltips.backgroundWorkIndicator', 'Background work running')} position="top">
-                          <span
-                            role="status"
-                            aria-label={t('tooltips.backgroundWorkIndicator', 'Background work running')}
-                            className="h-2 w-2 flex-shrink-0 animate-pulse rounded-full bg-purple-500 dark:bg-purple-400"
-                          />
-                        </Tooltip>
-                      </>
-                    ) : age && (
-                      <>
-                        <span className="flex-shrink-0 text-muted-foreground/40">·</span>
-                        <time className="flex-shrink-0 tabular-nums" dateTime={conversation.lastActivity ?? undefined}>
-                          {age}
-                        </time>
-                      </>
-                    )}
+                  <span
+                    data-testid="recent-conversation-detail"
+                    className="mt-0.5 block min-w-0 truncate text-[10px] leading-3 text-muted-foreground"
+                  >
+                    {conversation.projectDisplayName}
                   </span>
+                </span>
+
+                {/* Running state or age at the right edge, vertically centred, as the Projects row has it. */}
+                <span
+                  data-testid="recent-conversation-status"
+                  className="flex flex-shrink-0 items-center text-[11px] text-muted-foreground transition-opacity duration-200 group-hover:opacity-0"
+                >
+                  {isProcessing ? (
+                    <Tooltip content={t('tooltips.processingSessionIndicator', 'Processing session')} position="top">
+                      <span className="flex h-5 w-5 items-center justify-center">
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                      </span>
+                    </Tooltip>
+                  ) : hasBackgroundWork ? (
+                    // No spinner: nothing is responding. The purple of the
+                    // workflow and agent cards says what is still running.
+                    <Tooltip content={t('tooltips.backgroundWorkIndicator', 'Background work running')} position="top">
+                      <span
+                        role="status"
+                        aria-label={t('tooltips.backgroundWorkIndicator', 'Background work running')}
+                        className="h-2 w-2 animate-pulse rounded-full bg-purple-500 dark:bg-purple-400"
+                      />
+                    </Tooltip>
+                  ) : age && (
+                    <time className="tabular-nums" dateTime={conversation.lastActivity ?? undefined}>
+                      {age}
+                    </time>
+                  )}
                 </span>
               </a>
 

@@ -168,3 +168,29 @@ test('the provider is shown by its icon only, which names it on hover and to scr
   assert.ok(icon, 'the icon carries the provider name as its tooltip');
   assert.equal(icon.textContent, 'Codex', 'and as screen-reader text');
 });
+
+test('a coloured conversation gets a left border on the row, like a Projects row', () => {
+  const { container } = renderList([conversation('s1', { color: 'blue' } as Partial<RecentConversationListItem>)], makeActions());
+  const row = container.querySelector('[data-testid="recent-conversation-row"]')!;
+  assert.ok(row.className.includes('border-l-blue-500'));
+});
+
+test('the running state and age sit at the right of the row; the second line is the project only', () => {
+  const { container } = renderList(
+    [conversation('s1'), conversation('s2')],
+    makeActions({ activeSessions: new Set(['s1']) }),
+  );
+  const rows = container.querySelectorAll('[data-testid="recent-conversation-row"]');
+  const running = rows[0]!.querySelector('[data-testid="recent-conversation-status"]')!;
+  assert.ok(running.querySelector('.animate-spin'), 'the spinner is in the right-hand status');
+  const idle = rows[1]!.querySelector('[data-testid="recent-conversation-status"]')!;
+  assert.ok(idle.querySelector('time'), 'the age is in the right-hand status');
+  const detail = rows[1]!.querySelector('[data-testid="recent-conversation-detail"]')!;
+  assert.equal(detail.textContent, 'project one');
+});
+
+test('the status dot has its own gutter, so it never sits on the row', () => {
+  const { container } = renderList([conversation('s1')], makeActions({ attentionSessionIds: new Set(['s1']) }));
+  const wrapper = container.querySelector('[data-testid="recent-conversation-row"]')!.parentElement!;
+  assert.match(wrapper.className, /\bpl-3\b/);
+});

@@ -4,7 +4,8 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import React from 'react';
 import { afterEach, test, vi } from 'vitest';
 
-import SessionMetaBadges, { SessionColorStripe } from '@/shared/ui/SessionMetaBadges';
+import SessionMetaBadges from '@/shared/ui/SessionMetaBadges';
+import { SESSION_COLOR_STRIPE } from '@/shared/session-meta';
 import SidebarTagFilter from '@/modules/sidebar/SidebarTagFilter';
 import SessionMetaDialog from '@/modules/sidebar/SessionMetaDialog';
 import { api } from '@/shared/api';
@@ -33,12 +34,12 @@ test('badges render nothing for an empty meta, and cap visible tags at two', () 
   assert.ok(screen.getByText('+1'));
 });
 
-test('colour shows only as the row stripe, not as a badge', () => {
+test('colour shows only as the row\'s left border, not as a badge', () => {
   const { container } = render(<SessionMetaBadges meta={{ color: 'red', tags: [], note: '' }} />);
   assert.equal(container.firstChild, null);
-
-  render(<SessionColorStripe color="red" />);
-  assert.ok(screen.getByTestId('session-color-stripe').className.includes('bg-red-500'));
+  // A border on the rounded row, so it follows the row's corners.
+  assert.match(SESSION_COLOR_STRIPE.red, /border-l-\[3px\]/);
+  assert.match(SESSION_COLOR_STRIPE.red, /border-l-red-500/);
 });
 
 test('tag filter toggles the chosen tag and clears it on a second press', () => {

@@ -2,29 +2,11 @@ import { StickyNote } from 'lucide-react';
 
 import { Tooltip } from '@/shared/ui/Tooltip';
 import { cn } from '@/shared/utils';
-import { SESSION_COLOR_FILL, type SessionColor, type SessionMeta } from '@/shared/session-meta';
+import type { SessionMeta } from '@/shared/session-meta';
 
 const VISIBLE_TAGS = 2;
 
-/**
- * A conversation's colour as a short bar along the inside of its row's left edge. Inset from the edge so the
- * status dot (attention, background work, recent), which sits on the edge itself, stays visible beside it.
- * The row must be positioned (`relative`).
- */
-export function SessionColorStripe({ color }: { color: SessionColor | null }) {
-  if (!color) {
-    return null;
-  }
-  return (
-    <span
-      aria-hidden="true"
-      data-testid="session-color-stripe"
-      className={cn('pointer-events-none absolute bottom-1.5 left-[5px] top-1.5 w-0.5 rounded-full', SESSION_COLOR_FILL[color])}
-    />
-  );
-}
-
-/** The first tags and note marker of a conversation; renders nothing when it has neither. The colour is the row stripe. */
+/** The first tags and note marker of a conversation; renders nothing when it has neither. The colour is the row's left border. */
 export default function SessionMetaBadges({ meta, className }: { meta: SessionMeta; className?: string }) {
   if (meta.tags.length === 0 && !meta.note) {
     return null;
