@@ -1,2 +1,0 @@
-#!/usr/bin/env bash
-echo "Avail"; echo "$(cat "$STUB_FIX/free_mb" 2>/dev/null || echo 50000)M"
