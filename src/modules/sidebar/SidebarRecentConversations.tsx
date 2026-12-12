@@ -157,11 +157,16 @@ export default function SidebarRecentConversations({
                 )}
               >
                 <SessionColorStripe color={readSessionMeta(conversation).color} />
-                <span className={cn(
-                  'flex h-6 w-6 md:h-7 md:w-7 flex-shrink-0 items-center justify-center rounded-md',
-                  isSelected ? 'bg-primary/10' : 'bg-muted/60',
-                )}>
+                {/* The icon is the row's only provider marker: it names the provider on hover and to screen readers. */}
+                <span
+                  title={PROVIDER_LABELS[conversation.provider]}
+                  className={cn(
+                    'flex h-6 w-6 md:h-7 md:w-7 flex-shrink-0 items-center justify-center rounded-md',
+                    isSelected ? 'bg-primary/10' : 'bg-muted/60',
+                  )}
+                >
                   <LLMProviderLogo provider={conversation.provider} className="h-3.5 w-3.5" />
+                  <span className="sr-only">{PROVIDER_LABELS[conversation.provider]}</span>
                 </span>
 
                 <span className="min-w-0 flex-1">
@@ -172,8 +177,6 @@ export default function SidebarRecentConversations({
                     <SessionMetaBadges meta={readSessionMeta(conversation)} className="flex-shrink-0" />
                   </span>
                   <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[10px] leading-3 text-muted-foreground">
-                    <span className="shrink-0">{t('providerFilter.provider', { provider: PROVIDER_LABELS[conversation.provider] })}</span>
-                    <span aria-hidden="true">·</span>
                     <span className="truncate">{conversation.projectDisplayName}</span>
                     {isProcessing ? (
                       <>

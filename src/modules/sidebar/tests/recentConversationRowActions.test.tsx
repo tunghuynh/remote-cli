@@ -158,3 +158,13 @@ test('a session needing attention gets the amber dot', () => {
   const rows = container.querySelectorAll('[data-testid="recent-conversation-row"]');
   assert.equal(rows.length, 2);
 });
+
+test('the provider is shown by its icon only, which names it on hover and to screen readers', () => {
+  const { container } = renderList([conversation('s1', { provider: 'codex' })], makeActions());
+
+  // No provider word in the row's detail line: the icon already says it.
+  assert.equal(container.textContent?.includes('providerFilter.provider'), false);
+  const icon = container.querySelector('[title="Codex"]');
+  assert.ok(icon, 'the icon carries the provider name as its tooltip');
+  assert.equal(icon.textContent, 'Codex', 'and as screen-reader text');
+});
