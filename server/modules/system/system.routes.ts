@@ -22,6 +22,16 @@ export function createSystemRouter(
     }
   });
 
+  router.post('/restart', (_request, response, next) => {
+    try {
+      const result = systemUpdateService.restartServer();
+      const status = result.success ? 202 : result.code === 'restart-unsupported' ? 409 : 500;
+      response.status(status).json(result);
+    } catch (error) {
+      next(error);
+    }
+  });
+
   router.get('/version', async (request, response, next) => {
     try {
       const force = request.query.force === 'true' || request.query.force === '1';

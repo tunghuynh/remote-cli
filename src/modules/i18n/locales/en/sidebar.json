@@ -131,7 +131,10 @@
   },
   "version": {
     "updateAvailable": "Update available",
-    "restartRequired": "Update installed — restart the server to apply"
+    "restartRequired": "Update installed — restart the server to apply",
+    "restartNow": "Restart now",
+    "restarting": "Restarting…",
+    "restartFailed": "Restart failed"
   },
   "search": {
     "modeProjects": "Projects",

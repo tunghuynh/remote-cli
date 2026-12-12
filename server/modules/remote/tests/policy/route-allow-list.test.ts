@@ -390,6 +390,7 @@ const MOUNTED: Array<[string, string, 'allow' | 'deny']> = [
   ['PUT', '/api/plugins/p/enable', 'deny'],
   ['POST', '/api/plugins/install', 'deny'],
   ['POST', '/api/system/update', 'deny'],
+  ['POST', '/api/system/restart', 'deny'],
   ['POST', '/api/agent', 'deny'],
   ['GET', '/api/browser-use/status', 'deny'],
   ['POST', '/api/browser-use-mcp/tools/t', 'deny'],

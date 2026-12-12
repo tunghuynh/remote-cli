@@ -65,7 +65,7 @@ function Sidebar({
 }: SidebarProps) {
   const { t } = useTranslation(['sidebar', 'common']);
   const { isPWA } = useDeviceSettings({ trackMobile: false });
-  const { updateAvailable, restartRequired, latestVersion, currentVersion, releaseInfo, installMode, selfUpdateDisabled } = useVersionCheck();
+  const { updateAvailable, restartRequired, latestVersion, currentVersion, releaseInfo, installMode, selfUpdateDisabled, restartSupported } = useVersionCheck();
   const preferences = useUiPreferences();
   const setPreference = useSetUiPreference();
   const { sidebarVisible } = preferences;
@@ -286,6 +286,7 @@ function Sidebar({
         latestVersion={latestVersion}
         installMode={installMode}
         selfUpdateDisabled={selfUpdateDisabled}
+        restartSupported={restartSupported}
         t={t}
       />
 
@@ -379,6 +380,7 @@ function Sidebar({
             onCollapseSidebar={handleCollapseSidebar}
             updateAvailable={updateAvailable}
             restartRequired={restartRequired}
+            restartSupported={restartSupported}
             releaseInfo={releaseInfo}
             latestVersion={latestVersion}
             currentVersion={currentVersion}

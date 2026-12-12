@@ -73,7 +73,13 @@ const __dirname = getModuleDirectory(import.meta.url);
 const APP_ROOT = findApplicationRoot(__dirname);
 const installMode = fs.existsSync(path.join(APP_ROOT, '.git')) ? 'git' : 'npm';
 // The host operator owns updates (for example a container image rebuilt by the deploy script): the in-app update is refused and its button hidden.
-const selfUpdateDisabled = ['1', 'true', 'yes'].includes((process.env.REMOTECLI_DISABLE_SELF_UPDATE || '').trim().toLowerCase());
+const envFlag = (name: string): boolean => ['1', 'true', 'yes'].includes((process.env[name] || '').trim().toLowerCase());
+const selfUpdateDisabled = envFlag('REMOTECLI_DISABLE_SELF_UPDATE');
+// A supervisor (systemd Restart=always, a container restart policy) starts the server again when it exits: only then
+// may the UI ask the process to exit. Never guessed: it is set explicitly where the supervisor is configured.
+const restartSupported = envFlag('REMOTECLI_SUPERVISED');
+// Lets the UI tell a restarted process from the one it asked to restart.
+const PROCESS_STARTED_AT = new Date().toISOString();
 // Version of the code that is actually running, captured once at process
 // startup. This intentionally does NOT re-read package.json per request: after
 // an update replaces the files on disk, package.json reflects the NEW version
@@ -94,6 +100,7 @@ const systemRoutes = createSystemModule({
     installMode,
     isPlatform: IS_PLATFORM,
     selfUpdateDisabled,
+    restartSupported,
     packageName: PACKAGE_NAME,
     currentVersion: RUNNING_VERSION || '1.0.0',
 });
@@ -184,7 +191,7 @@ app.use(express.urlencoded({ limit: '50mb', extended: true }));
 
 // Public health check endpoint (no authentication required)
 app.get('/health', (_req, res) => {
-    res.json({ status: 'ok', timestamp: new Date().toISOString() });
+    res.json({ status: 'ok', timestamp: new Date().toISOString(), startedAt: PROCESS_STARTED_AT });
 });
 
 app.get('/api/auth/version', async (_req, res) => {
@@ -194,6 +201,7 @@ app.get('/api/auth/version', async (_req, res) => {
         timestamp: new Date().toISOString(),
         installMode,
         selfUpdateDisabled,
+        restartSupported,
         version: RUNNING_VERSION,
         latestVersion: versionCheck?.latestVersion ?? null,
         updateAvailable: versionCheck?.updateAvailable ?? false,

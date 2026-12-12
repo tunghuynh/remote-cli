@@ -265,3 +265,36 @@ test('the version check still works when the in-app update is disabled', async (
 
   assert.deepEqual(info, { currentVersion: '1.0.0', latestVersion: '1.1.0', updateAvailable: true });
 });
+
+test('restart is refused when nothing would start the server again', () => {
+  let scheduled = 0;
+  const service = createSystemUpdateService(createDependencies({
+    restartSupported: false,
+    scheduleRestart: () => { scheduled += 1; },
+  }));
+
+  const result = service.restartServer();
+
+  assert.equal(scheduled, 0);
+  assert.equal(result.success, false);
+  assert.equal((result as { code?: string }).code, 'restart-unsupported');
+});
+
+test('restart is refused when the supervisor flag is set but no restart hook exists', () => {
+  const service = createSystemUpdateService(createDependencies({ restartSupported: true }));
+
+  assert.equal(service.restartServer().success, false);
+});
+
+test('a supervised installation schedules exactly one restart and answers at once', () => {
+  let scheduled = 0;
+  const service = createSystemUpdateService(createDependencies({
+    restartSupported: true,
+    scheduleRestart: () => { scheduled += 1; },
+  }));
+
+  const result = service.restartServer();
+
+  assert.equal(scheduled, 1);
+  assert.equal(result.success, true);
+});

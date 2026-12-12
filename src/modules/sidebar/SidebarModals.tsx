@@ -31,6 +31,7 @@ type SidebarModalsProps = {
   latestVersion: string | null;
   installMode: InstallMode;
   selfUpdateDisabled?: boolean;
+  restartSupported?: boolean;
   t: TFunction;
 };
 
@@ -68,6 +69,7 @@ export default function SidebarModals({
   latestVersion,
   installMode,
   selfUpdateDisabled,
+  restartSupported,
   t,
 }: SidebarModalsProps) {
   // Settings expects project identity/path fields to be present for dropdown labels and local-scope MCP config.
@@ -268,6 +270,7 @@ export default function SidebarModals({
         latestVersion={latestVersion}
         installMode={installMode}
         selfUpdateDisabled={selfUpdateDisabled}
+        restartSupported={restartSupported}
       />
     </>
   );

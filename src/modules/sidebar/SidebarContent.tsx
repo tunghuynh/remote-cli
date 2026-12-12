@@ -129,6 +129,7 @@ type SidebarContentProps = {
   onCollapseSidebar: () => void;
   updateAvailable: boolean;
   restartRequired: boolean;
+  restartSupported?: boolean;
   releaseInfo: ReleaseInfo | null;
   latestVersion: string | null;
   currentVersion: string;
@@ -181,6 +182,7 @@ export default function SidebarContent({
   onCollapseSidebar,
   updateAvailable,
   restartRequired,
+  restartSupported,
   releaseInfo,
   latestVersion,
   currentVersion,
@@ -725,6 +727,7 @@ export default function SidebarContent({
         <SidebarFooter
           updateAvailable={updateAvailable}
           restartRequired={restartRequired}
+          restartSupported={restartSupported}
           releaseInfo={releaseInfo}
           latestVersion={latestVersion}
           currentVersion={currentVersion}
