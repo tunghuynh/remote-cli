@@ -3,6 +3,7 @@ import test from 'node:test';
 
 import {
   createBackgroundWorkTracker,
+  findDeadShellTasks,
   startsBackgroundWork,
 } from '@/modules/providers/list/claude/claude-runtime.provider.js';
 
@@ -210,4 +211,62 @@ test('messages that are not task events leave the set untouched', () => {
   tracker.apply('s1', { type: 'result', task_id: 't1' });
 
   assert.equal(tracker.has('s1', 't1'), true);
+});
+
+// A task the CLI settles while no turn is running reaches the stream as a
+// queued user message rather than a `system` event: seen on a real session,
+// where a foreground Bash interrupted by the user became a task and its
+// `killed` notice arrived only as `<task-notification>` text.
+const queuedNotice = (taskId: string, status: string, asBlocks = false) => {
+  const text = `<task-notification>\n<task-id>${taskId}</task-id>\n<tool-use-id>toolu_${taskId}</tool-use-id>\n<status>${status}</status>\n<summary>x</summary>\n</task-notification>`;
+  return { type: 'user', message: { role: 'user', content: asBlocks ? [{ type: 'text', text }] : text } };
+};
+
+test('a queued task notification with a final status settles the task', () => {
+  const tracker = createBackgroundWorkTracker();
+  for (const [taskId, status] of [['a', 'killed'], ['b', 'completed'], ['c', 'failed'], ['d', 'stopped']]) {
+    tracker.apply('s1', started(taskId, { task_type: 'local_bash' }));
+    tracker.apply('s1', queuedNotice(taskId, status, taskId === 'b'));
+    assert.equal(tracker.has('s1', taskId), false, `${status} settles the task`);
+  }
+  assert.equal(tracker.hasOutstanding('s1'), false);
+});
+
+test('a queued notice that is not final, or names another task, keeps the task', () => {
+  const tracker = createBackgroundWorkTracker();
+  tracker.apply('s1', started('t1', { task_type: 'local_bash' }));
+  tracker.apply('s1', queuedNotice('t1', 'running'));
+  tracker.apply('s1', queuedNotice('other', 'killed'));
+  tracker.apply('s1', { type: 'user', message: { role: 'user', content: 'please check t1' } });
+  assert.equal(tracker.has('s1', 't1'), true);
+});
+
+test('settle drops one task and leaves the rest', () => {
+  const tracker = createBackgroundWorkTracker();
+  tracker.apply('s1', started('t1'));
+  tracker.apply('s1', started('t2'));
+  tracker.settle('s1', 't1');
+  assert.equal(tracker.has('s1', 't1'), false);
+  assert.equal(tracker.has('s1', 't2'), true);
+  tracker.settle('s1', 't2');
+  assert.deepEqual(tracker.list(), []);
+});
+
+test('a backgrounded command that no process writes to any more is dead; agents and young tasks are left alone', () => {
+  const now = 1_000_000;
+  const task = (taskId: string, taskType: string, ageMs: number) => ({
+    taskId, toolUseId: `toolu_${taskId}`, taskType, description: taskId, startedAt: now - ageMs,
+  });
+  const entries = [{
+    sessionId: 's1',
+    tasks: [
+      task('dead', 'local_bash', 60_000),
+      task('alive', 'local_bash', 60_000),
+      task('young', 'local_bash', 1_000),
+      task('agent', 'local_agent', 60_000),
+      task('flow', 'local_workflow', 60_000),
+    ],
+  }];
+  const dead = findDeadShellTasks(entries, new Set(['alive']), now);
+  assert.deepEqual(dead, [{ sessionId: 's1', taskId: 'dead' }]);
 });

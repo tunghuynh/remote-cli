@@ -22,6 +22,7 @@ import { query } from '@anthropic-ai/claude-agent-sdk';
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 
 import { createClaudeProcessLifecycle } from '@/modules/providers/list/claude/claude-process-lifecycle.js';
+import { readOpenTaskOutputIds } from '@/modules/process-control/index.js';
 import {
   appendFilesInputTag,
   buildClaudeUserContent,
@@ -773,6 +774,48 @@ export function startsBackgroundWork(sdkMessage: AnyRecord | null | undefined) {
 // `stopped`).
 const TERMINAL_TASK_STATUSES = new Set(['completed', 'failed', 'killed']);
 
+// A `<task-notification>` that reaches the stream as a queued user message:
+// the CLI settles a task while no turn runs (seen for a foreground Bash the
+// user interrupted, which became a task and was `killed` at once) and hands
+// the notice to the next turn instead of emitting a `system` event.
+const QUEUED_TASK_NOTICE_PATTERN = /<task-notification>[\s\S]*?<task-id>([^<]+)<\/task-id>[\s\S]*?<status>([^<]+)<\/status>/g;
+const FINAL_QUEUED_STATUSES = new Set(['completed', 'failed', 'killed', 'stopped']);
+
+/** The text of a user message, whether its content is a string or text blocks. */
+function userMessageText(message: AnyRecord): string {
+  const content = message.message?.content;
+  if (typeof content === 'string') return content;
+  if (!Array.isArray(content)) return '';
+  return content
+    .map((block: AnyRecord | null) => (block?.type === 'text' && typeof block.text === 'string' ? block.text : ''))
+    .join('\n');
+}
+
+/** A backgrounded command younger than this is not judged by its output file yet: its shell may not have opened it. */
+const SHELL_TASK_GRACE_MS = 5_000;
+
+/**
+ * The backgrounded commands that no process writes to any more, given the task ids whose output file is still held
+ * open. Only `local_bash` tasks are judged: agents and workflows run inside the CLI process and have no file to watch.
+ *
+ * Exported for the providers module's tests; the runtime applies it to its own tracker.
+ */
+export function findDeadShellTasks(
+  entries: Array<{ sessionId: string; tasks: BackgroundTaskSummary[] }>,
+  openTaskIds: ReadonlySet<string>,
+  now: number,
+  graceMs = SHELL_TASK_GRACE_MS,
+): Array<{ sessionId: string; taskId: string }> {
+  const dead: Array<{ sessionId: string; taskId: string }> = [];
+  for (const { sessionId, tasks } of entries) {
+    for (const task of tasks) {
+      if (task.taskType !== 'local_bash' || now - task.startedAt < graceMs) continue;
+      if (!openTaskIds.has(task.taskId)) dead.push({ sessionId, taskId: task.taskId });
+    }
+  }
+  return dead;
+}
+
 /**
  * Tracks the background tasks each live session still has outstanding, folded
  * from the `system` task events the SDK stream already carries.
@@ -817,6 +860,15 @@ export function createBackgroundWorkTracker() {
 
   return {
     apply(sessionKey: string, message: AnyRecord | null | undefined) {
+      if (message?.type === 'user' && sessions.has(sessionKey)) {
+        const text = userMessageText(message);
+        if (text.includes('<task-notification>')) {
+          for (const [, taskId, status] of text.matchAll(QUEUED_TASK_NOTICE_PATTERN)) {
+            if (FINAL_QUEUED_STATUSES.has(status.trim())) remove(sessionKey, taskId.trim());
+          }
+        }
+        return;
+      }
       if (message?.type === 'assistant' && !message.parent_tool_use_id) {
         const content = message.message?.content;
         if (Array.isArray(content)) {
@@ -872,6 +924,11 @@ export function createBackgroundWorkTracker() {
           return;
         default:
       }
+    },
+
+    /** Drops a task found dead from outside the stream (its process is gone). */
+    settle(sessionKey: string, taskId: string) {
+      remove(sessionKey, taskId);
     },
 
     hasOutstanding(sessionKey: string) {
@@ -1603,7 +1660,44 @@ async function abortClaudeSDKSession(sessionId: string) {
  * session is still busy.
  */
 function listClaudeSDKBackgroundWork(): Array<{ sessionId: string; tasks: BackgroundTaskSummary[] }> {
+  scheduleBackgroundWorkReconcile();
   return backgroundWork.list();
+}
+
+/** The process table is checked at most this often, and only while somebody asks for the list. */
+const RECONCILE_INTERVAL_MS = 10_000;
+let lastReconcileAt = 0;
+let reconciling = false;
+
+/**
+ * Checks the tracker against the processes that really run. A task only leaves the tracker on an event from the CLI,
+ * and an event that never arrives (a notice the stream did not carry, a run that ended between turns) used to leave a
+ * finished command showing as running for as long as the CLI lived. A backgrounded command with no process left
+ * holding its output file is over, whatever the stream said. Runs in the background, so the list it follows is
+ * answered at once; the next poll sees the result.
+ */
+function scheduleBackgroundWorkReconcile() {
+  const now = Date.now();
+  if (reconciling || now - lastReconcileAt < RECONCILE_INTERVAL_MS) return;
+  const entries = backgroundWork.list();
+  if (!entries.some(({ tasks }) => tasks.some((task) => task.taskType === 'local_bash'))) return;
+  reconciling = true;
+  lastReconcileAt = now;
+  void readOpenTaskOutputIds()
+    .then((openTaskIds) => {
+      // No procfs: nothing can be judged, so nothing is dropped.
+      if (!openTaskIds) return;
+      for (const { sessionId, taskId } of findDeadShellTasks(backgroundWork.list(), openTaskIds, Date.now())) {
+        backgroundWork.settle(sessionId, taskId);
+        sessionHistoryCache.invalidate(sessionId);
+      }
+    })
+    .catch((error: unknown) => {
+      console.warn('[Claude] Could not check background commands against the process table:', error);
+    })
+    .finally(() => {
+      reconciling = false;
+    });
 }
 
 /**
