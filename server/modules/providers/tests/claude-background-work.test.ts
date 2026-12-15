@@ -287,8 +287,9 @@ test('a task presumed over leaves the list but still holds and can still be stop
   tracker.apply('s1', ownCall('toolu_cmd', 'Bash'));
   tracker.apply('s1', started('cmd', { task_type: 'local_bash' }));
   tracker.markPresumedOver('s1', 'cmd');
-  // The screen and the idle checks read the list.
+  // The screen's list hides it; the busy checks still count it, so a queued turn waits instead of taking over.
   assert.deepEqual(tracker.list(), []);
+  assert.deepEqual(tracker.list({ includePresumedOver: true }).map((entry) => entry.tasks.map((task) => task.taskId)), [['cmd']]);
   assert.deepEqual(tracker.shellCandidates(), []);
   // Holding the process and stopping read these: a wrong guess must not release or orphan a running command.
   assert.equal(tracker.hasOutstanding('s1'), true);

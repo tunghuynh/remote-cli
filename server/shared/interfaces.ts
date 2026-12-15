@@ -44,8 +44,13 @@ export interface IProviderRuntime {
    * turn has ended. Only a runtime that keeps its process open past a turn for
    * such work has anything to report; the others leave this undefined and the
    * running-sessions list falls back to chat runs alone.
+   *
+   * By default a task the process table found over (while the CLI never said
+   * so) is left out: that is what the screen shows. Busy checks pass
+   * `includePresumedOver`, so a wrong guess never lets a new turn take over a
+   * process whose command is still running.
    */
-  listBackgroundWork?(): Array<{ sessionId: string; tasks: BackgroundTaskSummary[] }>;
+  listBackgroundWork?(options?: { includePresumedOver?: boolean }): Array<{ sessionId: string; tasks: BackgroundTaskSummary[] }>;
   /**
    * Stops one outstanding background task. Resolves false when the session has
    * no live process or that process is not tracking the task — it already

@@ -887,9 +887,10 @@ export function createBackgroundWorkTracker() {
   /** Tasks launched by the session's own `Bash` calls. A `Monitor` task is also `local_bash` but writes through a pipe. */
   const shellTasks = new Map<string, Set<string>>();
   /**
-   * Tasks the process table says are over although the CLI never said so. Hidden from the list (the screen and the
-   * idle checks) but still outstanding for holding and stopping the process: if the guess is wrong, the command keeps
-   * running and only the screen is off.
+   * Tasks the process table says are over although the CLI never said so. Hidden from the screen's list, but still
+   * counted by the busy checks (`list({ includePresumedOver: true })`) and still outstanding for holding and stopping
+   * the process: if the guess is wrong, the command keeps running and only the screen is off. A backgrounded Bash a
+   * subagent or workflow started is never a candidate (no own call to read), so its stale state is not fixed here.
    */
   const presumedOver = new Map<string, Set<string>>();
 
@@ -1030,10 +1031,11 @@ export function createBackgroundWorkTracker() {
       presumedOver.delete(sessionKey);
     },
 
-    list() {
+    list({ includePresumedOver = false }: { includePresumedOver?: boolean } = {}) {
       return Array.from(sessions, ([sessionId, tasks]) => ({
         sessionId,
-        tasks: Array.from(tasks.values()).filter((task) => !presumedOver.get(sessionId)?.has(task.taskId))
+        tasks: Array.from(tasks.values())
+          .filter((task) => includePresumedOver || !presumedOver.get(sessionId)?.has(task.taskId))
       })).filter((entry) => entry.tasks.length > 0);
     }
   };
@@ -1741,9 +1743,11 @@ async function abortClaudeSDKSession(sessionId: string) {
  * else (the chat run registry marks the run completed at `result`) knows the
  * session is still busy.
  */
-function listClaudeSDKBackgroundWork(): Array<{ sessionId: string; tasks: BackgroundTaskSummary[] }> {
+function listClaudeSDKBackgroundWork(
+  options: { includePresumedOver?: boolean } = {},
+): Array<{ sessionId: string; tasks: BackgroundTaskSummary[] }> {
   scheduleBackgroundWorkReconcile();
-  return backgroundWork.list();
+  return backgroundWork.list(options);
 }
 
 /** The process table is checked at most this often, and only while the background-work list is being read. */
