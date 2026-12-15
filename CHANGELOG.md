@@ -3,6 +3,44 @@
 All notable changes to RemoteCLI will be documented in this file.
 
 
+## [1.3.6](https://github.com/tunghuynh/remote-cli/compare/v1.3.5...v1.3.6) (2026-12-15)
+
+### New Features
+
+* **agent-monitor:** draw the session and its main agent as one graph box ([164051c](https://github.com/tunghuynh/remote-cli/commit/164051c8dd26b4090112ef7fd7021a9880763c7a))
+* **chat:** let several ChatInterface instances share one workspace ([8e8204e](https://github.com/tunghuynh/remote-cli/commit/8e8204eb25441b53d716c204156e77a6c4a0c8f3))
+* **sessions:** let the recent conversations feed be limited to one project ([549ed9c](https://github.com/tunghuynh/remote-cli/commit/549ed9cf042c3e5cfa49a015e2c00694e1d031c4))
+* **sidebar:** make the sidebar one conversation list ([7bf48f8](https://github.com/tunghuynh/remote-cli/commit/7bf48f8a316261dc6573ec88d9fc8273aa9a3204))
+* **system:** restart the server from the UI after an update ([6ec39a2](https://github.com/tunghuynh/remote-cli/commit/6ec39a2e3f32bb435c609eeef1fded0c58f7df9f))
+* **workspace:** add split chat layout model and pane-ready projects state ([28809ee](https://github.com/tunghuynh/remote-cli/commit/28809ee4a5d1bbddd4adb2081ed0e612e7391e77))
+* **workspace:** open sessions in a new pane and show one pane at a time on small screens ([c7e7e34](https://github.com/tunghuynh/remote-cli/commit/c7e7e34a1bf565ddd73d79f700043c6f076f7033))
+* **workspace:** show two to four chats side by side in split panes ([e99b260](https://github.com/tunghuynh/remote-cli/commit/e99b260bc31e42e54f0f4e8449ea391b729c8aa5))
+
+### Bug Fixes
+
+* **chat:** make the input's limit bar follow the five-hour window ([2a9408a](https://github.com/tunghuynh/remote-cli/commit/2a9408ad2de62d7944487ddd051c6d505309e3f6))
+* **chat:** start the input's limit bar at the input's left edge ([109e018](https://github.com/tunghuynh/remote-cli/commit/109e0182a3d39807b1a6b0fa9b32f52b747e46d2))
+* **sidebar:** bring back the rounded colour border and line conversation rows up with project rows ([b2333f6](https://github.com/tunghuynh/remote-cli/commit/b2333f60e7d8d755385f775e2bbdbda02f2cde34))
+* **sidebar:** draw the conversation colour as an inset stripe and drop the colour dot ([d500334](https://github.com/tunghuynh/remote-cli/commit/d5003344b9d0bbb356369a0c3140331c8460ffb3))
+* **sidebar:** drop the provider word from conversation rows ([a72fbd6](https://github.com/tunghuynh/remote-cli/commit/a72fbd61e016986ba312f270d2456e93f15f03c3))
+* **sidebar:** show the full status dot set on conversation rows ([b16ac13](https://github.com/tunghuynh/remote-cli/commit/b16ac13e6667a3ab03d6f4058dbb2624c9dd821e))
+* **system:** report the process start time behind the session, not on /health ([bbb151d](https://github.com/tunghuynh/remote-cli/commit/bbb151dfc619e3e04a78cd30f85886f311b14dbc))
+* **ui:** keep a portal menu open while its own list is scrolled ([b4d290d](https://github.com/tunghuynh/remote-cli/commit/b4d290dc74b800e84a7973fb543402abdcf10e65))
+
+### Refactoring
+
+* **chat:** handle realtime frames in one workspace-level ingestion core ([4318efc](https://github.com/tunghuynh/remote-cli/commit/4318efc8fbdf27bb135328e684544f16b1a1ea6f))
+
+### Documentation
+
+* describe split chat panes and the shared realtime ingestion core ([b7432f0](https://github.com/tunghuynh/remote-cli/commit/b7432f0cb9f3537e97b4b8dfe055127e2d6f25c8))
+* **journal:** record the split chat panes work ([44173b9](https://github.com/tunghuynh/remote-cli/commit/44173b9c70b3936f03dfc1a3af1e15fa77d5e084))
+
+### Maintenance
+
+* **deploy:** remove the ssh broker and slim-image tooling ([8a65793](https://github.com/tunghuynh/remote-cli/commit/8a65793781f24cb31d8b467cc194660bce4b0e63))
+* **sidebar:** drop the project wizard and the docs for the old tabs ([2140acd](https://github.com/tunghuynh/remote-cli/commit/2140acd69de153ede2310f3ea68a44d3c15b5fe1))
+
 ## [1.3.5](https://github.com/tunghuynh/remote-cli/compare/v1.3.4...v1.3.5) (2026-12-08)
 
 ### New Features
