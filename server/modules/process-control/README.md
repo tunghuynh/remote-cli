@@ -5,6 +5,8 @@ Import the public `index.ts`; this module does not initialize routes or provider
 
 - `process-reader.ts`: abortable process-table reads (POSIX ps / Windows PowerShell).
 - `process-usage.ts`: samples, process trees, resource usage and child groups.
+- `task-output-holders.ts`: which backgrounded CLI commands still run, read from the open
+  file descriptors on their `tasks/<id>.output` files (procfs only).
 - `process-kill.ts`: exact-pid command construction, root verification, protected trees,
   guarded kills and verification of the result from a fresh process table.
 
