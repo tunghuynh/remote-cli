@@ -774,12 +774,9 @@ export function startsBackgroundWork(sdkMessage: AnyRecord | null | undefined) {
 // `stopped`).
 const TERMINAL_TASK_STATUSES = new Set(['completed', 'failed', 'killed']);
 
-// A `<task-notification>` that reaches the stream as a queued user message:
-// the CLI settles a task while no turn runs (seen for a foreground Bash the
-// user interrupted, which became a task and was `killed` at once) and hands
-// the notice to the next turn instead of emitting a `system` event.
-const QUEUED_TASK_NOTICE_PATTERN = /<task-notification>[\s\S]*?<task-id>([^<]+)<\/task-id>[\s\S]*?<status>([^<]+)<\/status>/g;
-const FINAL_QUEUED_STATUSES = new Set(['completed', 'failed', 'killed', 'stopped']);
+// Queued task notices spell a stopped task `stopped`, like the `system` notification does.
+const FINAL_QUEUED_STATUSES = new Set([...TERMINAL_TASK_STATUSES, 'stopped']);
+const QUEUED_TASK_NOTICE_BLOCK = /<task-notification>([\s\S]*?)<\/task-notification>/g;
 
 /** The text of a user message, whether its content is a string or text blocks. */
 function userMessageText(message: AnyRecord): string {
@@ -791,29 +788,68 @@ function userMessageText(message: AnyRecord): string {
     .join('\n');
 }
 
+/**
+ * The task notices of a queued `<task-notification>` message. The CLI settles a task while no turn runs (seen for a
+ * foreground Bash the user interrupted, which became a task and was `killed` at once) and hands the notice to the next
+ * turn as a user message instead of a `system` event. Only a message of the session's own (not a subagent's) whose
+ * whole text is notices counts, so a prompt that quotes one settles nothing; each block is read on its own, so one
+ * notice's id is never paired with another's status.
+ */
+function readQueuedTaskNotices(message: AnyRecord): Array<{ taskId: string; status: string }> {
+  if (message.type !== 'user' || message.parent_tool_use_id) return [];
+  const text = userMessageText(message);
+  if (!text.includes('<task-notification>') || text.replace(QUEUED_TASK_NOTICE_BLOCK, '').trim() !== '') return [];
+  const notices: Array<{ taskId: string; status: string }> = [];
+  for (const [, body] of text.matchAll(QUEUED_TASK_NOTICE_BLOCK)) {
+    const taskId = /<task-id>([^<]+)<\/task-id>/.exec(body)?.[1]?.trim();
+    const status = /<status>([^<]+)<\/status>/.exec(body)?.[1]?.trim();
+    if (taskId && status) notices.push({ taskId, status });
+  }
+  return notices;
+}
+
 /** A backgrounded command younger than this is not judged by its output file yet: its shell may not have opened it. */
 const SHELL_TASK_GRACE_MS = 5_000;
+/** A command is presumed over only when two checks this far apart both find nothing holding its output file. */
+const SHELL_TASK_CONFIRM_MS = 10_000;
 
 /**
- * The backgrounded commands that no process writes to any more, given the task ids whose output file is still held
- * open. Only `local_bash` tasks are judged: agents and workflows run inside the CLI process and have no file to watch.
+ * Decides which backgrounded Bash commands are over, from the task ids whose output file some process still holds
+ * open. A task must be missed twice, `confirmMs` apart, after its grace period: one table read can miss a command
+ * whose shell just handed its output to a child.
  *
- * Exported for the providers module's tests; the runtime applies it to its own tracker.
+ * Exported for the providers module's tests; the runtime keeps one instance.
  */
-export function findDeadShellTasks(
-  entries: Array<{ sessionId: string; tasks: BackgroundTaskSummary[] }>,
-  openTaskIds: ReadonlySet<string>,
-  now: number,
-  graceMs = SHELL_TASK_GRACE_MS,
-): Array<{ sessionId: string; taskId: string }> {
-  const dead: Array<{ sessionId: string; taskId: string }> = [];
-  for (const { sessionId, tasks } of entries) {
-    for (const task of tasks) {
-      if (task.taskType !== 'local_bash' || now - task.startedAt < graceMs) continue;
-      if (!openTaskIds.has(task.taskId)) dead.push({ sessionId, taskId: task.taskId });
-    }
-  }
-  return dead;
+export function createShellTaskReaper({ graceMs = SHELL_TASK_GRACE_MS, confirmMs = SHELL_TASK_CONFIRM_MS } = {}) {
+  const firstMissAt = new Map<string, number>();
+  return {
+    review(
+      candidates: Array<{ sessionId: string; task: BackgroundTaskSummary }>,
+      openTaskIds: ReadonlySet<string>,
+      now: number,
+    ): Array<{ sessionId: string; taskId: string }> {
+      const over: Array<{ sessionId: string; taskId: string }> = [];
+      const seen = new Set<string>();
+      for (const { sessionId, task } of candidates) {
+        seen.add(task.taskId);
+        if (now - task.startedAt < graceMs || openTaskIds.has(task.taskId)) {
+          firstMissAt.delete(task.taskId);
+          continue;
+        }
+        const missedAt = firstMissAt.get(task.taskId);
+        if (missedAt === undefined) {
+          firstMissAt.set(task.taskId, now);
+        } else if (now - missedAt >= confirmMs) {
+          firstMissAt.delete(task.taskId);
+          over.push({ sessionId, taskId: task.taskId });
+        }
+      }
+      for (const taskId of firstMissAt.keys()) {
+        if (!seen.has(taskId)) firstMissAt.delete(taskId);
+      }
+      return over;
+    },
+  };
 }
 
 /**
@@ -846,6 +882,16 @@ export function createBackgroundWorkTracker() {
    * transcript could show it; it is kept for stopping but flagged `nested`.
    */
   const ownToolUseIds = new Map<string, Set<string>>();
+  /** Tool name of each of the session's own calls: only a task a `Bash` call started is judged by its output file. */
+  const ownToolNames = new Map<string, Map<string, string>>();
+  /** Tasks launched by the session's own `Bash` calls. A `Monitor` task is also `local_bash` but writes through a pipe. */
+  const shellTasks = new Map<string, Set<string>>();
+  /**
+   * Tasks the process table says are over although the CLI never said so. Hidden from the list (the screen and the
+   * idle checks) but still outstanding for holding and stopping the process: if the guess is wrong, the command keeps
+   * running and only the screen is off.
+   */
+  const presumedOver = new Map<string, Set<string>>();
 
   const remove = (sessionKey: string, taskId: string) => {
     const tasks = sessions.get(sessionKey);
@@ -853,19 +899,20 @@ export function createBackgroundWorkTracker() {
       return;
     }
     tasks.delete(taskId);
+    shellTasks.get(sessionKey)?.delete(taskId);
+    presumedOver.get(sessionKey)?.delete(taskId);
     if (tasks.size === 0) {
       sessions.delete(sessionKey);
+      shellTasks.delete(sessionKey);
+      presumedOver.delete(sessionKey);
     }
   };
 
   return {
     apply(sessionKey: string, message: AnyRecord | null | undefined) {
-      if (message?.type === 'user' && sessions.has(sessionKey)) {
-        const text = userMessageText(message);
-        if (text.includes('<task-notification>')) {
-          for (const [, taskId, status] of text.matchAll(QUEUED_TASK_NOTICE_PATTERN)) {
-            if (FINAL_QUEUED_STATUSES.has(status.trim())) remove(sessionKey, taskId.trim());
-          }
+      if (message?.type === 'user') {
+        for (const { taskId, status } of readQueuedTaskNotices(message)) {
+          if (FINAL_QUEUED_STATUSES.has(status)) remove(sessionKey, taskId);
         }
         return;
       }
@@ -880,6 +927,12 @@ export function createBackgroundWorkTracker() {
                 ownToolUseIds.set(sessionKey, ids);
               }
               ids.add(block.id);
+              let names = ownToolNames.get(sessionKey);
+              if (!names) {
+                names = new Map<string, string>();
+                ownToolNames.set(sessionKey, names);
+              }
+              if (typeof block.name === 'string') names.set(block.id, block.name);
             }
           }
         }
@@ -912,6 +965,14 @@ export function createBackgroundWorkTracker() {
             sessions.set(sessionKey, tasks);
           }
           tasks.set(task.taskId, task);
+          if (ownToolNames.get(sessionKey)?.get(message.tool_use_id) === 'Bash') {
+            let shells = shellTasks.get(sessionKey);
+            if (!shells) {
+              shells = new Set<string>();
+              shellTasks.set(sessionKey, shells);
+            }
+            shells.add(task.taskId);
+          }
           return;
         }
         case 'task_notification':
@@ -926,9 +987,27 @@ export function createBackgroundWorkTracker() {
       }
     },
 
-    /** Drops a task found dead from outside the stream (its process is gone). */
-    settle(sessionKey: string, taskId: string) {
-      remove(sessionKey, taskId);
+    /** Backgrounded `Bash` commands still listed, for the runtime to check against the process table. */
+    shellCandidates(): Array<{ sessionId: string; task: BackgroundTaskSummary }> {
+      const candidates: Array<{ sessionId: string; task: BackgroundTaskSummary }> = [];
+      for (const [sessionId, taskIds] of shellTasks) {
+        for (const taskId of taskIds) {
+          const task = sessions.get(sessionId)?.get(taskId);
+          if (task && !presumedOver.get(sessionId)?.has(taskId)) candidates.push({ sessionId, task });
+        }
+      }
+      return candidates;
+    },
+
+    /** Hides a task the process table says is over; see `presumedOver`. */
+    markPresumedOver(sessionKey: string, taskId: string) {
+      if (!sessions.get(sessionKey)?.has(taskId)) return;
+      let over = presumedOver.get(sessionKey);
+      if (!over) {
+        over = new Set<string>();
+        presumedOver.set(sessionKey, over);
+      }
+      over.add(taskId);
     },
 
     hasOutstanding(sessionKey: string) {
@@ -946,13 +1025,16 @@ export function createBackgroundWorkTracker() {
     clear(sessionKey: string) {
       sessions.delete(sessionKey);
       ownToolUseIds.delete(sessionKey);
+      ownToolNames.delete(sessionKey);
+      shellTasks.delete(sessionKey);
+      presumedOver.delete(sessionKey);
     },
 
     list() {
       return Array.from(sessions, ([sessionId, tasks]) => ({
         sessionId,
-        tasks: Array.from(tasks.values())
-      }));
+        tasks: Array.from(tasks.values()).filter((task) => !presumedOver.get(sessionId)?.has(task.taskId))
+      })).filter((entry) => entry.tasks.length > 0);
     }
   };
 }
@@ -1664,31 +1746,31 @@ function listClaudeSDKBackgroundWork(): Array<{ sessionId: string; tasks: Backgr
   return backgroundWork.list();
 }
 
-/** The process table is checked at most this often, and only while somebody asks for the list. */
+/** The process table is checked at most this often, and only while the background-work list is being read. */
 const RECONCILE_INTERVAL_MS = 10_000;
+const shellTaskReaper = createShellTaskReaper();
 let lastReconcileAt = 0;
 let reconciling = false;
 
 /**
- * Checks the tracker against the processes that really run. A task only leaves the tracker on an event from the CLI,
- * and an event that never arrives (a notice the stream did not carry, a run that ended between turns) used to leave a
- * finished command showing as running for as long as the CLI lived. A backgrounded command with no process left
- * holding its output file is over, whatever the stream said. Runs in the background, so the list it follows is
- * answered at once; the next poll sees the result.
+ * Checks backgrounded commands against the processes that really run. A task only leaves the tracker on an event from
+ * the CLI, and an event that never arrives used to leave a finished command showing as running for as long as the CLI
+ * lived. A backgrounded `Bash` whose output file no process holds any more, twice in a row, is presumed over and drops
+ * out of the list. Triggered by reads of the list (the running-sessions poll and the idle checks), at most every
+ * `RECONCILE_INTERVAL_MS`, and run in the background: the read it follows is answered at once, the next one sees it.
  */
 function scheduleBackgroundWorkReconcile() {
   const now = Date.now();
   if (reconciling || now - lastReconcileAt < RECONCILE_INTERVAL_MS) return;
-  const entries = backgroundWork.list();
-  if (!entries.some(({ tasks }) => tasks.some((task) => task.taskType === 'local_bash'))) return;
+  if (backgroundWork.shellCandidates().length === 0) return;
   reconciling = true;
   lastReconcileAt = now;
   void readOpenTaskOutputIds()
     .then((openTaskIds) => {
-      // No procfs: nothing can be judged, so nothing is dropped.
+      // Unreadable process table: nothing can be judged, so nothing is hidden.
       if (!openTaskIds) return;
-      for (const { sessionId, taskId } of findDeadShellTasks(backgroundWork.list(), openTaskIds, Date.now())) {
-        backgroundWork.settle(sessionId, taskId);
+      for (const { sessionId, taskId } of shellTaskReaper.review(backgroundWork.shellCandidates(), openTaskIds, Date.now())) {
+        backgroundWork.markPresumedOver(sessionId, taskId);
         sessionHistoryCache.invalidate(sessionId);
       }
     })

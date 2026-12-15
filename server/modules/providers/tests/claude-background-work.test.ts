@@ -3,7 +3,7 @@ import test from 'node:test';
 
 import {
   createBackgroundWorkTracker,
-  findDeadShellTasks,
+  createShellTaskReaper,
   startsBackgroundWork,
 } from '@/modules/providers/list/claude/claude-runtime.provider.js';
 
@@ -241,32 +241,81 @@ test('a queued notice that is not final, or names another task, keeps the task',
   assert.equal(tracker.has('s1', 't1'), true);
 });
 
-test('settle drops one task and leaves the rest', () => {
+test('a queued notice inside a prompt, or from a subagent, settles nothing', () => {
   const tracker = createBackgroundWorkTracker();
-  tracker.apply('s1', started('t1'));
-  tracker.apply('s1', started('t2'));
-  tracker.settle('s1', 't1');
-  assert.equal(tracker.has('s1', 't1'), false);
-  assert.equal(tracker.has('s1', 't2'), true);
-  tracker.settle('s1', 't2');
-  assert.deepEqual(tracker.list(), []);
+  tracker.apply('s1', started('t1', { task_type: 'local_bash' }));
+  const quoted = queuedNotice('t1', 'killed');
+  tracker.apply('s1', { ...quoted, message: { role: 'user', content: `look at this:\n${quoted.message.content}` } });
+  tracker.apply('s1', { ...queuedNotice('t1', 'killed'), parent_tool_use_id: 'toolu_agent' });
+  assert.equal(tracker.has('s1', 't1'), true);
 });
 
-test('a backgrounded command that no process writes to any more is dead; agents and young tasks are left alone', () => {
-  const now = 1_000_000;
-  const task = (taskId: string, taskType: string, ageMs: number) => ({
-    taskId, toolUseId: `toolu_${taskId}`, taskType, description: taskId, startedAt: now - ageMs,
-  });
-  const entries = [{
+test('each queued notice is read on its own: one without a status does not borrow the next one\'s', () => {
+  const tracker = createBackgroundWorkTracker();
+  tracker.apply('s1', started('a', { task_type: 'local_bash' }));
+  tracker.apply('s1', started('b', { task_type: 'local_bash' }));
+  const text = '<task-notification>\n<task-id>a</task-id>\n<summary>progress</summary>\n</task-notification>\n'
+    + '<task-notification>\n<task-id>b</task-id>\n<status>killed</status>\n</task-notification>';
+  tracker.apply('s1', { type: 'user', message: { role: 'user', content: text } });
+  assert.equal(tracker.has('s1', 'a'), true);
+  assert.equal(tracker.has('s1', 'b'), false);
+});
+
+// A task's own call decides whether its output file can be watched: a backgrounded Bash holds it, a Monitor (also
+// `local_bash` on the wire) writes through a pipe and never does.
+const ownCall = (toolUseId: string, name: string) => ({
+  type: 'assistant',
+  parent_tool_use_id: null,
+  message: { role: 'assistant', content: [{ type: 'tool_use', id: toolUseId, name, input: {} }] },
+});
+
+test('only tasks the session\'s own Bash calls started are checked against the process table', () => {
+  const tracker = createBackgroundWorkTracker();
+  tracker.apply('s1', ownCall('toolu_cmd', 'Bash'));
+  tracker.apply('s1', started('cmd', { task_type: 'local_bash' }));
+  tracker.apply('s1', ownCall('toolu_mon', 'Monitor'));
+  tracker.apply('s1', started('mon', { task_type: 'local_bash' }));
+  tracker.apply('s1', ownCall('toolu_agent', 'Agent'));
+  tracker.apply('s1', started('agent', { task_type: 'local_agent' }));
+  // Started from inside an agent's transcript: no own call to read.
+  tracker.apply('s1', started('nested', { task_type: 'local_bash' }));
+  assert.deepEqual(tracker.shellCandidates().map(({ task }) => task.taskId), ['cmd']);
+});
+
+test('a task presumed over leaves the list but still holds and can still be stopped', () => {
+  const tracker = createBackgroundWorkTracker();
+  tracker.apply('s1', ownCall('toolu_cmd', 'Bash'));
+  tracker.apply('s1', started('cmd', { task_type: 'local_bash' }));
+  tracker.markPresumedOver('s1', 'cmd');
+  // The screen and the idle checks read the list.
+  assert.deepEqual(tracker.list(), []);
+  assert.deepEqual(tracker.shellCandidates(), []);
+  // Holding the process and stopping read these: a wrong guess must not release or orphan a running command.
+  assert.equal(tracker.hasOutstanding('s1'), true);
+  assert.equal(tracker.has('s1', 'cmd'), true);
+  assert.deepEqual(tracker.outstanding('s1').map((task) => task.taskId), ['cmd']);
+  // The CLI's own word still settles it.
+  tracker.apply('s1', notified('cmd', 'completed'));
+  assert.equal(tracker.hasOutstanding('s1'), false);
+});
+
+test('a backgrounded command is presumed over only after two misses, confirmMs apart, past its grace period', () => {
+  const reaper = createShellTaskReaper({ graceMs: 5_000, confirmMs: 10_000 });
+  const task = (taskId: string, startedAt: number) => ({
     sessionId: 's1',
-    tasks: [
-      task('dead', 'local_bash', 60_000),
-      task('alive', 'local_bash', 60_000),
-      task('young', 'local_bash', 1_000),
-      task('agent', 'local_agent', 60_000),
-      task('flow', 'local_workflow', 60_000),
-    ],
-  }];
-  const dead = findDeadShellTasks(entries, new Set(['alive']), now);
-  assert.deepEqual(dead, [{ sessionId: 's1', taskId: 'dead' }]);
+    task: { taskId, toolUseId: `toolu_${taskId}`, taskType: 'local_bash', description: taskId, startedAt },
+  });
+  const candidates = [task('gone', 0), task('alive', 0), task('young', 98_000)];
+  const open = new Set(['alive']);
+
+  assert.deepEqual(reaper.review(candidates, open, 100_000), [], 'a first miss only starts the clock');
+  assert.deepEqual(reaper.review(candidates, open, 105_000), [], 'too soon after the first miss');
+  assert.deepEqual(reaper.review(candidates, open, 110_000), [{ sessionId: 's1', taskId: 'gone' }]);
+
+  // Seen again in between: the clock starts over.
+  const flicker = createShellTaskReaper({ graceMs: 5_000, confirmMs: 10_000 });
+  flicker.review([task('cmd', 0)], new Set(), 100_000);
+  flicker.review([task('cmd', 0)], new Set(['cmd']), 105_000);
+  assert.deepEqual(flicker.review([task('cmd', 0)], new Set(), 111_000), []);
+  assert.deepEqual(flicker.review([task('cmd', 0)], new Set(), 121_000), [{ sessionId: 's1', taskId: 'cmd' }]);
 });

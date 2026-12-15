@@ -1,4 +1,5 @@
-// Shared by provider lifecycle cleanup and the agent monitor's process sampling and kill controls.
+// Shared by provider lifecycle cleanup, the Claude runtime's background-command liveness check, and the agent monitor's
+// process sampling and kill controls.
 export { createProcessReader } from './process-reader.js';
 export { readOpenTaskOutputIds } from './task-output-holders.js';
 export type { ProcessReader } from './process-reader.js';
