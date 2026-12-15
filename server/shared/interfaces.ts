@@ -1,6 +1,7 @@
 import type {
   AnyRecord,
   BackgroundTaskSummary,
+  ListBackgroundWorkOptions,
   CliVersionProbe,
   FetchHistoryOptions,
   FetchHistoryResult,
@@ -50,7 +51,7 @@ export interface IProviderRuntime {
    * `includePresumedOver`, so a wrong guess never lets a new turn take over a
    * process whose command is still running.
    */
-  listBackgroundWork?(options?: { includePresumedOver?: boolean }): Array<{ sessionId: string; tasks: BackgroundTaskSummary[] }>;
+  listBackgroundWork?(options?: ListBackgroundWorkOptions): Array<{ sessionId: string; tasks: BackgroundTaskSummary[] }>;
   /**
    * Stops one outstanding background task. Resolves false when the session has
    * no live process or that process is not tracking the task — it already

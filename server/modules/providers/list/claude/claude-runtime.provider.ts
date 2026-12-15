@@ -48,10 +48,11 @@ import {
   getReportedClaudeContextWindow,
   rememberClaudeContextWindow
 } from '@/modules/providers/services/provider-token-usage.service.js';
-import { createCompleteMessage, createNormalizedMessage } from '@/shared/utils.js';
+import { createCompleteMessage, createNormalizedMessage, readTaggedValue, readTaskNotificationTexts } from '@/shared/utils.js';
 import type {
   AnyRecord,
   BackgroundTaskSummary,
+  ListBackgroundWorkOptions,
   NotificationEvent,
   ProviderModelsDefinition,
   ProviderRuntimeContext,
@@ -778,16 +779,6 @@ const TERMINAL_TASK_STATUSES = new Set(['completed', 'failed', 'killed']);
 const FINAL_QUEUED_STATUSES = new Set([...TERMINAL_TASK_STATUSES, 'stopped']);
 const QUEUED_TASK_NOTICE_BLOCK = /<task-notification>([\s\S]*?)<\/task-notification>/g;
 
-/** The text of a user message, whether its content is a string or text blocks. */
-function userMessageText(message: AnyRecord): string {
-  const content = message.message?.content;
-  if (typeof content === 'string') return content;
-  if (!Array.isArray(content)) return '';
-  return content
-    .map((block: AnyRecord | null) => (block?.type === 'text' && typeof block.text === 'string' ? block.text : ''))
-    .join('\n');
-}
-
 /**
  * The task notices of a queued `<task-notification>` message. The CLI settles a task while no turn runs (seen for a
  * foreground Bash the user interrupted, which became a task and was `killed` at once) and hands the notice to the next
@@ -797,13 +788,14 @@ function userMessageText(message: AnyRecord): string {
  */
 function readQueuedTaskNotices(message: AnyRecord): Array<{ taskId: string; status: string }> {
   if (message.type !== 'user' || message.parent_tool_use_id) return [];
-  const text = userMessageText(message);
-  if (!text.includes('<task-notification>') || text.replace(QUEUED_TASK_NOTICE_BLOCK, '').trim() !== '') return [];
   const notices: Array<{ taskId: string; status: string }> = [];
-  for (const [, body] of text.matchAll(QUEUED_TASK_NOTICE_BLOCK)) {
-    const taskId = /<task-id>([^<]+)<\/task-id>/.exec(body)?.[1]?.trim();
-    const status = /<status>([^<]+)<\/status>/.exec(body)?.[1]?.trim();
-    if (taskId && status) notices.push({ taskId, status });
+  for (const text of readTaskNotificationTexts(message)) {
+    if (!text.includes('<task-notification>') || text.replace(QUEUED_TASK_NOTICE_BLOCK, '').trim() !== '') continue;
+    for (const [block] of text.matchAll(QUEUED_TASK_NOTICE_BLOCK)) {
+      const taskId = readTaggedValue(block, 'task-id');
+      const status = readTaggedValue(block, 'status');
+      if (taskId && status) notices.push({ taskId, status });
+    }
   }
   return notices;
 }
@@ -1031,7 +1023,7 @@ export function createBackgroundWorkTracker() {
       presumedOver.delete(sessionKey);
     },
 
-    list({ includePresumedOver = false }: { includePresumedOver?: boolean } = {}) {
+    list({ includePresumedOver = false }: ListBackgroundWorkOptions = {}) {
       return Array.from(sessions, ([sessionId, tasks]) => ({
         sessionId,
         tasks: Array.from(tasks.values())
@@ -1744,7 +1736,7 @@ async function abortClaudeSDKSession(sessionId: string) {
  * session is still busy.
  */
 function listClaudeSDKBackgroundWork(
-  options: { includePresumedOver?: boolean } = {},
+  options: ListBackgroundWorkOptions = {},
 ): Array<{ sessionId: string; tasks: BackgroundTaskSummary[] }> {
   scheduleBackgroundWorkReconcile();
   return backgroundWork.list(options);

@@ -487,6 +487,15 @@ export type BackgroundTaskSummary = {
 };
 
 /**
+ * Options for listing a provider runtime's outstanding background work.
+ * `includePresumedOver` keeps the tasks the process table found over although
+ * the CLI never said so: the busy checks pass it, the screen's list does not.
+ */
+export type ListBackgroundWorkOptions = {
+  includePresumedOver?: boolean;
+};
+
+/**
  * Where one agent of a running workflow stands, as the SDK reports it on the
  * run's `task_progress` events.
  *
