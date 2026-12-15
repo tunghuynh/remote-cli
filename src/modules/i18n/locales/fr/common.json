@@ -275,5 +275,26 @@
     "loadError": "Impossible de charger la liste des hôtes. L’onglet de l’hôte sélectionné reviendra dès que la liste sera chargée.",
     "retry": "Réessayer",
     "openLocal": "Ouvrir Local"
+  },
+  "splitPanes": {
+    "layoutLabel": "Disposition du chat",
+    "presets": {
+      "single": "Un chat",
+      "cols2": "Deux colonnes",
+      "cols3": "Trois colonnes",
+      "grid2x2": "Grille 2 × 2"
+    },
+    "closePane": "Fermer le panneau",
+    "sessionNotFound": "Session introuvable",
+    "loadingSession": "Chargement de la session…",
+    "emptyPane": "Aucun chat dans ce panneau",
+    "newChat": "Nouveau chat",
+    "needsApproval": "En attente d’approbation",
+    "running": "En cours",
+    "resizeColumns": "Redimensionner les colonnes",
+    "newChatIn": "Nouveau chat dans",
+    "chooseProject": "Projet",
+    "startNewChat": "Démarrer un nouveau chat",
+    "paneSwitcher": "Chats ouverts"
   }
 }

@@ -47,18 +47,18 @@ describe('layoutMonitorTree', () => {
     expect(layout.height).toBe(0);
   });
 
-  it('roots each tree at its session: session, orchestrator and agents in three columns, joined by one edge each', () => {
+  it('roots each tree at one box for the session and its main agent, with the agents in a second column, joined by one edge each', () => {
     const session = makeSession({ id: 's1', agents: [makeNode({ id: 'a1', tokensPerSecond: 100 }), makeNode({ id: 'a2', state: 'done', endedAt: 1 })] });
     const layout = layoutMonitorTree([session]);
 
     expect(layout.nodes.some((node) => (node.kind as string) === 'server')).toBe(false);
-    const xs = ['session', 'orchestrator', 'agent'].map((kind) => columnOf(kind, layout)[0]);
+    const xs = ['orchestrator', 'agent'].map((kind) => columnOf(kind, layout)[0]);
     expect(xs[0]).toBe(0);
     expect(xs).toEqual([...xs].sort((a, b) => a - b));
-    expect(new Set(xs).size).toBe(3);
+    expect(new Set(xs).size).toBe(2);
+    expect(layout.nodes.some((node) => (node.kind as string) === 'session')).toBe(false);
     expect(layout.nodes.filter((node) => node.kind === 'agent')).toHaveLength(2);
     expect(layout.edges.map((edge) => edge.id)).toEqual([
-      'session:s1>orch:s1',
       'orch:s1>agent:s1:a1',
       'orch:s1>agent:s1:a2',
     ]);
@@ -86,7 +86,7 @@ describe('layoutMonitorTree', () => {
       makeSession({ id: 's1', agents: [makeNode({ id: 'a' })] }),
       makeSession({ id: 's2', agents: [makeNode({ id: 'b' }), makeNode({ id: 'c' })] }),
     ]);
-    const sessions = layout.nodes.filter((node) => node.kind === 'session');
+    const sessions = layout.nodes.filter((node) => node.kind === 'orchestrator');
     expect(sessions).toHaveLength(2);
     expect(sessions[1].y).toBeGreaterThan(sessions[0].y);
     // The two trees never share a box: the first block ends above the second block's first box.
@@ -108,8 +108,7 @@ describe('layoutMonitorTree', () => {
 
   it('keeps an idle session as a quiet (done) box, not a working one', () => {
     const layout = layoutMonitorTree([makeSession({ id: 's1', state: 'idle', orchestrator: { name: 'o', fromProfile: false, state: 'done', lastToolName: null, contextTokens: null, contextWindow: null } })]);
-    expect(layout.nodes.find((node) => node.kind === 'session')?.state).toBe('done');
-    expect(layout.edges.find((edge) => edge.id === 'session:s1>orch:s1')?.flowing).toBe(false);
+    expect(layout.nodes.find((node) => node.kind === 'orchestrator')?.state).toBe('done');
   });
 
   it('draws one process leaf per group in the leaf column, after the agents, joined to the orchestrator by a thin edge', () => {
@@ -173,7 +172,7 @@ describe('layoutMonitorTree', () => {
     expect(hidden.nodes.filter((node) => node.kind === 'process')).toEqual([]);
     expect(hidden.edges.filter((edge) => edge.kind === 'process')).toEqual([]);
     expect(hidden.omittedProcesses).toBe(0);
-    expect(hidden.nodes.map((node) => node.id)).toEqual(['session:s1', 'orch:s1', 'agent:s1:a1']);
+    expect(hidden.nodes.map((node) => node.id)).toEqual(['orch:s1', 'agent:s1:a1']);
     // Shown is the default: the same call without options is the full picture.
     expect(layoutMonitorTree(sessions, MAX_DRAWN_AGENTS, MAX_DRAWN_PROCESSES, { showProcesses: true })).toEqual(layoutMonitorTree(sessions));
   });

@@ -24,7 +24,10 @@ export const SESSION_COLOR_FILL: Record<SessionColor, string> = {
   pink: 'bg-pink-500',
 };
 
-/** Left-edge stripe per colour for rows. */
+/**
+ * A conversation's colour as its row's left border. A border on the rounded row follows the row's corners, so it
+ * reads as a soft edge rather than a hard bar; the status dot sits in the list's gutter, clear of it.
+ */
 export const SESSION_COLOR_STRIPE: Record<SessionColor, string> = {
   red: 'border-l-[3px] border-l-red-500',
   orange: 'border-l-[3px] border-l-orange-500',

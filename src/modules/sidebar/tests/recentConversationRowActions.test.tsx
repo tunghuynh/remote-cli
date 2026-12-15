@@ -144,7 +144,9 @@ test('a session with only background work running gets the purple dot, not the s
   const dots = container.querySelectorAll('[role="status"].bg-purple-500');
   assert.equal(dots.length, 1);
   assert.equal(dots[0].getAttribute('aria-label'), 'tooltips.backgroundWorkIndicator');
-  assert.equal(container.querySelectorAll('time').length, 1, 'the other row shows its age');
+  assert.equal(container.querySelectorAll('time').length, 2, 'both rows show their age, as Projects rows do');
+  const row = container.querySelectorAll('[data-testid="recent-conversation-row"]')[0]!;
+  assert.equal(row.contains(dots[0]!), false, 'the purple dot sits in the gutter, not on the row');
 });
 
 test('a session needing attention gets the amber dot', () => {
@@ -157,4 +159,73 @@ test('a session needing attention gets the amber dot', () => {
   assert.equal(dots.length, 1);
   const rows = container.querySelectorAll('[data-testid="recent-conversation-row"]');
   assert.equal(rows.length, 2);
+});
+
+test('the provider is shown by its icon only, which names it on hover and to screen readers', () => {
+  const { container } = renderList([conversation('s1', { provider: 'codex' })], makeActions());
+
+  // No provider word in the row's detail line: the icon already says it.
+  assert.equal(container.textContent?.includes('providerFilter.provider'), false);
+  const icon = container.querySelector('[title="Codex"]');
+  assert.ok(icon, 'the icon carries the provider name as its tooltip');
+  assert.equal(icon.textContent, 'Codex', 'and as screen-reader text');
+});
+
+test('a coloured conversation gets a left border on the row, like a Projects row', () => {
+  const { container } = renderList([conversation('s1', { color: 'blue' } as Partial<RecentConversationListItem>)], makeActions());
+  const row = container.querySelector('[data-testid="recent-conversation-row"]')!;
+  assert.ok(row.className.includes('border-l-blue-500'));
+});
+
+test('the running state and age sit at the right of the row; the second line is the project only', () => {
+  const { container } = renderList(
+    [conversation('s1'), conversation('s2')],
+    makeActions({ activeSessions: new Set(['s1']) }),
+  );
+  const rows = container.querySelectorAll('[data-testid="recent-conversation-row"]');
+  const running = rows[0]!.querySelector('[data-testid="recent-conversation-status"]')!;
+  assert.ok(running.querySelector('.animate-spin'), 'the spinner is in the right-hand status');
+  const idle = rows[1]!.querySelector('[data-testid="recent-conversation-status"]')!;
+  assert.ok(idle.querySelector('time'), 'the age is in the right-hand status');
+  const detail = rows[1]!.querySelector('[data-testid="recent-conversation-detail"]')!;
+  assert.equal(detail.textContent, 'project one');
+});
+
+test('the status dot has its own gutter, so it never sits on the row', () => {
+  const { container } = renderList([conversation('s1')], makeActions({ attentionSessionIds: new Set(['s1']) }));
+  const wrapper = container.querySelector('[data-testid="recent-conversation-row"]')!.parentElement!;
+  assert.match(wrapper.className, /\bpl-3\b/);
+});
+
+test('a session touched in the last ten minutes gets the green dot, like a Projects row', () => {
+  const { container } = renderList(
+    [conversation('fresh', { lastActivity: '2026-08-21T09:55:00.000Z' }), conversation('old')],
+    makeActions(),
+  );
+  const dots = container.querySelectorAll('[role="status"].bg-green-500');
+  assert.equal(dots.length, 1);
+  assert.equal(dots[0]!.getAttribute('aria-label'), 'tooltips.activeSessionIndicator');
+});
+
+test('a running session shows its spinner rather than the green dot', () => {
+  const { container } = renderList(
+    [conversation('fresh', { lastActivity: '2026-08-21T09:55:00.000Z' })],
+    makeActions({ activeSessions: new Set(['fresh']) }),
+  );
+  assert.equal(container.querySelectorAll('[role="status"].bg-green-500').length, 0);
+  assert.equal(container.querySelectorAll('.animate-spin').length, 1);
+});
+
+test('the amber dot wins over background work and recent activity', () => {
+  const { container } = renderList(
+    [conversation('s1', { lastActivity: '2026-08-21T09:55:00.000Z' })],
+    makeActions({
+      activeSessions: new Set(['s1']),
+      backgroundSessionIds: new Set(['s1']),
+      attentionSessionIds: new Set(['s1']),
+    }),
+  );
+  assert.equal(container.querySelectorAll('[role="status"].bg-amber-500').length, 1);
+  assert.equal(container.querySelectorAll('[role="status"].bg-purple-500').length, 0);
+  assert.equal(container.querySelectorAll('[role="status"].bg-green-500').length, 0);
 });

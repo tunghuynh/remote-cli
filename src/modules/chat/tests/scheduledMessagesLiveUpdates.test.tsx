@@ -6,7 +6,7 @@ import { test, vi } from 'vitest';
 import '@/modules/i18n';
 import { ScheduledMessageList } from '@/modules/chat/composer/ScheduledMessageList';
 import { useScheduledMessages } from '@/modules/chat/composer/useScheduledMessages';
-import { useChatRealtimeHandlers } from '@/modules/chat/hooks/useChatRealtimeHandlers';
+import { useRealtimeChatView } from '@/modules/chat/tests/helpers/useRealtimeChatView';
 import type { SessionStore } from '@/modules/chat/hooks/useSessionStore';
 import { api } from '@/shared/api';
 import type { ProjectSession, ScheduledMessage, ServerEvent } from '@/shared/types';
@@ -207,7 +207,7 @@ test('the announcement never lands in the transcript', () => {
   let listener: ((event: ServerEvent) => void) | null = null;
   const appended: unknown[] = [];
 
-  renderHook(() => useChatRealtimeHandlers({
+  renderHook(() => useRealtimeChatView({
     isActive: true,
     subscribe: (fn) => {
       listener = fn;

@@ -32,6 +32,8 @@ export type UsageLimit = {
   /** "resets in 2h 10m", "limit reached", or empty. */
   detail: string;
   tone: UsageTone;
+  /** The provider refused requests on this window. */
+  reached: boolean;
 };
 
 /** "2h 10m", "35m", "3d 4h": how long until a window resets, or null once the time has passed. */
@@ -76,6 +78,7 @@ const describeWindow = (window: ProviderUsageWindow, nowMs: number): UsageLimit 
     percentText: window.utilization === undefined ? '–' : `${Math.round(window.utilization * 100)}%`,
     detail,
     tone: toneOf(window),
+    reached: window.status === 'rejected',
   };
 };
 
@@ -101,6 +104,17 @@ export function mostConstrainedLimit(limits: UsageLimit[]): UsageLimit | null {
     }
   }
   return best;
+}
+
+/**
+ * The window the chat input's bar follows: the five-hour window, the one that stops a working day,
+ * unless another window has already been reached (then that one is what blocks the next message).
+ * Falls back to the fullest window when the provider reported no five-hour window.
+ */
+export function composerLimit(limits: UsageLimit[]): UsageLimit | null {
+  return limits.find((limit) => limit.reached)
+    ?? limits.find((limit) => limit.type === 'five_hour')
+    ?? mostConstrainedLimit(limits);
 }
 
 /** "just now" / "5m ago": how stale the snapshot is. */

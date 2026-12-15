@@ -475,5 +475,26 @@
     "loadError": "Seznam hostitelů se nepodařilo načíst. Vybraná karta hostitele se vrátí, jakmile se seznam načte.",
     "retry": "Zkusit znovu",
     "openLocal": "Otevřít Local"
+  },
+  "splitPanes": {
+    "layoutLabel": "Rozložení chatu",
+    "presets": {
+      "single": "Jeden chat",
+      "cols2": "Dva sloupce",
+      "cols3": "Tři sloupce",
+      "grid2x2": "Mřížka 2 × 2"
+    },
+    "closePane": "Zavřít panel",
+    "sessionNotFound": "Relace nenalezena",
+    "loadingSession": "Načítání relace…",
+    "emptyPane": "V tomto panelu není žádný chat",
+    "newChat": "Nový chat",
+    "needsApproval": "Čeká na schválení",
+    "running": "Běží",
+    "resizeColumns": "Změnit šířku sloupců",
+    "newChatIn": "Nový chat v",
+    "chooseProject": "Projekt",
+    "startNewChat": "Zahájit nový chat",
+    "paneSwitcher": "Otevřené chaty"
   }
 }

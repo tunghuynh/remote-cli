@@ -118,6 +118,20 @@ Or start on a custom port:
 remotecli --port 8080
 ```
 
+### Running as a service: update and restart from the UI
+
+After an update the server has to restart. Let a supervisor do it and tell RemoteCLI so by setting `REMOTECLI_SUPERVISED=1`; the UI then shows a **Restart now** button after an update (and in the "restart required" banner), which makes the server exit cleanly so the supervisor starts the new version. Use it only where something really restarts the process, for example a systemd unit with `Restart=always` or a container restart policy; without a supervisor the button is not shown and the endpoint answers 409, so a hand-started server is never stopped by it.
+
+```ini
+# /etc/systemd/system/remotecli.service (excerpt)
+[Service]
+Environment=REMOTECLI_SUPERVISED=1
+Restart=always
+RestartSec=3
+```
+
+A system service is not tied to any ssh session, so closing the terminal does not stop it; manage it with `sudo systemctl start|stop|restart|status remotecli` and read the log with `journalctl -u remotecli -f`.
+
 ### Accessing the Web UI
 
 Once started, open your browser and navigate to:
@@ -311,11 +325,17 @@ Work with **Claude Code**, **Cursor CLI**, or **OpenAI Codex** within a single d
 ### 🧑‍🤝‍🧑 Agent Profiles (a team of specialist agents per chat)
 Define agent templates (code review, coding, testing, reporting, business analysis, Q&A) and generate them into a project's `.claude/agents/` folder (or `~/.claude/agents/`) from **Settings → Agent Profiles** (a setup guide walks you through it). The generated files are native Claude Code agents, so the CLI sees them too. A new Claude chat can be opened with one of the project's agents as its main agent; that agent takes the request and delegates to the others. Agent files apply from the next run on. Claude's own agents can be hidden from the chat. Remote controllers can only see the main-agent names of a project. The **Memory** tab of the same settings holds shared memory blocks (named text, `read-only` or `writable`, global or per project: a project block has separate content per folder, and agents see it only in folders you add it to) that agents read and write in this app's chats; it is Host only. Details: [docs/architecture/07-agent-profiles.md](docs/architecture/07-agent-profiles.md).
 
-### 📊 Agent Monitor (the Running tab of the sidebar)
-A live picture of what is running **anywhere on the machine**, in the sidebar's **Running** tab on desktop and phone. The tab is a monitoring centre: on the left a tree, Project → Session → Main agent → its sub-agents and process groups (each with a state dot, running time and tokens); on the right the main pane. With nothing selected the pane shows the overview: KPI strip, the live graph of every running session, tokens per minute and today, and CPU and memory per session (the Claude process and the tools it started) and for the server. Click a session, its main agent, a sub-agent or a process group (in the tree or in the graph) to see that session's graph with it highlighted and its numbers beside it (click again to let go); a click never opens a chat (use the Projects tab, or "view in chat" in a sub-agent's Activity); click a box in the graph to select the same row in the tree. Claude sessions started in a terminal are listed too (marked "terminal"), under the project of the same folder: they are read from the CLI's own session files and transcripts, so they are approximate and can lag a few seconds; one without a chat in the app shows its graph. There is no per-agent CPU or memory, because the agents of one chat share one process. A highlighted box has a **kill button** (two presses): a sub-agent is asked to stop (and can then be force-killed with its session), the main agent ends the whole Claude session, a process group ends those child processes. Polling, CPU, memory and transcript reading only happen while the Running tab is open. Motion (spinners, pulse, flowing dots) follows your system's reduced-motion setting. Remote controllers can read it too and can press kill (a phone can chat and monitor; the Remote audit log records each kill), which means a paired Remote device sees the Host's project folder paths and process names. Details: [docs/architecture/08-agent-monitor.md](docs/architecture/08-agent-monitor.md).
+### 🗂️ Conversation-first sidebar
+The sidebar is one list of conversations, newest first, with the project name on each row. The **search icon** opens the search box; the **project dropdown** beside it limits the list (and its search) to one project, each shown by folder name with its path under it. The **+** starts a new conversation in a project you already have or in any folder you type or browse to, as if you had run `claude` from it (the folder becomes a project; no git needed). The monitor icon, refresh and settings sit in the same icon row. The **archive** and the **workspace list** (rename, star, archive, delete) are in **Settings → Archive** and **Settings → Workspaces**.
+
+### 📊 Agent Monitor (the monitor icon in the sidebar header)
+A live picture of what is running **anywhere on the machine**, shown when you press the **monitor icon** next to refresh and settings (desktop and phone; press it again to go back to the conversations). The view is a monitoring centre: on the left a tree, Project → Session → Main agent → its sub-agents and process groups (each with a state dot, running time and tokens); on the right the main pane. With nothing selected the pane shows the overview: KPI strip, the live graph of every running session, tokens per minute and today, and CPU and memory per session (the Claude process and the tools it started) and for the server. Click a session, its main agent, a sub-agent or a process group (in the tree or in the graph) to see that session's graph with it highlighted and its numbers beside it (click again to let go); a click never opens a chat (use the Projects tab, or "view in chat" in a sub-agent's Activity); click a box in the graph to select the same row in the tree. Claude sessions started in a terminal are listed too (marked "terminal"), under the project of the same folder: they are read from the CLI's own session files and transcripts, so they are approximate and can lag a few seconds; one without a chat in the app shows its graph. There is no per-agent CPU or memory, because the agents of one chat share one process. A highlighted box has a **kill button** (two presses): a sub-agent is asked to stop (and can then be force-killed with its session), the main agent ends the whole Claude session, a process group ends those child processes. Polling, CPU, memory and transcript reading only happen while the Running tab is open. Motion (spinners, pulse, flowing dots) follows your system's reduced-motion setting. Remote controllers can read it too and can press kill (a phone can chat and monitor; the Remote audit log records each kill), which means a paired Remote device sees the Host's project folder paths and process names. Details: [docs/architecture/08-agent-monitor.md](docs/architecture/08-agent-monitor.md).
 
 ### 💬 Interactive Chat & Diff Inspection
 Real-time response streaming, syntax-highlighted code blocks, unified diff viewers, and collapsible tool executions give you complete transparency into what the agent is doing.
+
+### 🪟 Split Chat Panes
+Follow two to four chats at once. On a desktop window, the switcher in the chat tab's header picks a layout: one chat, two or three side by side, or two by two. Each pane has its own project and session, so the panes can span projects. **Open in new pane** in a session's menu in the sidebar puts that session in another pane. The focused pane is the one the address bar and the sidebar follow. On a phone, and in a narrow window, one pane shows at a time, with a bar of chips to switch between them. The layout is remembered on each device. Details: [docs/architecture/09-split-chat-panes.md](docs/architecture/09-split-chat-panes.md).
 
 ### 💻 Integrated Terminal (xterm.js)
 Open full terminal sessions directly in the browser to run builds, test suites, or git operations alongside your agent conversations.

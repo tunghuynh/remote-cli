@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import ReactDOM from 'react-dom';
 import { AlertTriangle, EyeOff, Trash2 } from 'lucide-react';
 import type { TFunction } from 'i18next';
@@ -6,18 +6,35 @@ import type { TFunction } from 'i18next';
 import { Button } from '@/shared/ui';
 import { Settings } from '@/modules/settings';
 import { VersionUpgradeModal } from '@/modules/version-upgrade';
-import type { InstallMode, PendingSidebarDeletion, Project, ReleaseInfo, SettingsProject } from '@/shared/types';
+import type { ArchivedProjectListItem, ArchivedSessionListItem, InstallMode, PendingSidebarDeletion, Project, ReleaseInfo, SettingsProject } from '@/shared/types';
 import { normalizeProjectForSettings } from '@/modules/sidebar/utils/sidebarProjectFormatting';
-import { ProjectCreationWizard } from '@/modules/project-creation-wizard';
+import ArchivePanel from '@/modules/sidebar/ArchivePanel';
+import WorkspacesPanel from '@/modules/sidebar/WorkspacesPanel';
 
 type SidebarModalsProps = {
   projects: Project[];
+  /** What the Workspaces settings tab works on: the sidebar's project state and handlers. */
+  workspaces: {
+    isProjectStarred: (projectId: string) => boolean;
+    deletingProjects: ReadonlySet<string>;
+    onToggleStar: (projectId: string) => void;
+    onRename: (projectId: string, name: string) => void;
+    onRemove: (project: Project) => void;
+  };
+  /** What the Archive settings tab works on. */
+  archive: {
+    archivedProjects: ArchivedProjectListItem[];
+    archivedSessions: ArchivedSessionListItem[];
+    isLoading: boolean;
+    onReload: () => void;
+    onRestoreProject: (projectId: string) => void;
+    onOpenSession: (session: ArchivedSessionListItem) => void;
+    onRestoreSession: (sessionId: string) => void;
+    onDeleteSession: (session: ArchivedSessionListItem) => void;
+  };
   showSettings: boolean;
   settingsInitialTab: string;
   onCloseSettings: () => void;
-  showNewProject: boolean;
-  onCloseNewProject: () => void;
-  onProjectCreated: () => void;
   pendingDeletion: PendingSidebarDeletion | null;
   onCancelDeletion: () => void;
   onConfirmDeleteProject: (deleteData?: boolean) => void;
@@ -31,6 +48,7 @@ type SidebarModalsProps = {
   latestVersion: string | null;
   installMode: InstallMode;
   selfUpdateDisabled?: boolean;
+  restartSupported?: boolean;
   t: TFunction;
 };
 
@@ -39,6 +57,8 @@ type TypedSettingsProps = {
   onClose: () => void;
   projects: SettingsProject[];
   initialTab: string;
+  workspacesTab: ReactNode;
+  archiveTab: ReactNode;
 };
 
 const SettingsComponent = Settings as (props: TypedSettingsProps) => JSX.Element;
@@ -50,12 +70,11 @@ function TypedSettings(props: TypedSettingsProps) {
 /** Rendered by Sidebar to host its settings, new-project, delete-confirmation and version modals in one place. */
 export default function SidebarModals({
   projects,
+  workspaces,
+  archive,
   showSettings,
   settingsInitialTab,
   onCloseSettings,
-  showNewProject,
-  onCloseNewProject,
-  onProjectCreated,
   pendingDeletion,
   onCancelDeletion,
   onConfirmDeleteProject,
@@ -68,6 +87,7 @@ export default function SidebarModals({
   latestVersion,
   installMode,
   selfUpdateDisabled,
+  restartSupported,
   t,
 }: SidebarModalsProps) {
   // Settings expects project identity/path fields to be present for dropdown labels and local-scope MCP config.
@@ -78,15 +98,6 @@ export default function SidebarModals({
 
   return (
     <>
-      {showNewProject &&
-        ReactDOM.createPortal(
-          <ProjectCreationWizard
-            onClose={onCloseNewProject}
-            onProjectCreated={onProjectCreated}
-          />,
-          document.body,
-        )}
-
       {showSettings &&
         ReactDOM.createPortal(
           <TypedSettings
@@ -94,13 +105,37 @@ export default function SidebarModals({
             onClose={onCloseSettings}
             projects={settingsProjects}
             initialTab={settingsInitialTab}
+            workspacesTab={(
+              <WorkspacesPanel
+                projects={projects}
+                isProjectStarred={workspaces.isProjectStarred}
+                deletingProjects={workspaces.deletingProjects}
+                onToggleStar={workspaces.onToggleStar}
+                onRename={workspaces.onRename}
+                onRemove={workspaces.onRemove}
+                t={t}
+              />
+            )}
+            archiveTab={(
+              <ArchivePanel
+                archivedProjects={archive.archivedProjects}
+                archivedSessions={archive.archivedSessions}
+                isLoading={archive.isLoading}
+                onReload={archive.onReload}
+                onRestoreArchivedProject={archive.onRestoreProject}
+                onArchivedSessionClick={archive.onOpenSession}
+                onRestoreArchivedSession={archive.onRestoreSession}
+                onDeleteArchivedSession={archive.onDeleteSession}
+                t={t}
+              />
+            )}
           />,
           document.body,
         )}
 
       {pendingDeletion?.kind === 'project' &&
         ReactDOM.createPortal(
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+          <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
             <div className="w-full max-w-md overflow-hidden rounded-xl border border-border bg-card shadow-2xl">
               <div className="p-6">
                 <div className="flex items-start gap-4">
@@ -154,7 +189,7 @@ export default function SidebarModals({
 
       {pendingDeletion?.kind === 'session' &&
         ReactDOM.createPortal(
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+          <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
             <div className="w-full max-w-md overflow-hidden rounded-xl border border-border bg-card shadow-2xl">
               <div className="p-6">
                 <div className="flex items-start gap-4">
@@ -210,7 +245,7 @@ export default function SidebarModals({
 
       {pendingDeletion?.kind === 'sessions' &&
         ReactDOM.createPortal(
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+          <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
             <div className="w-full max-w-md overflow-hidden rounded-xl border border-border bg-card shadow-2xl">
               <div className="p-6">
                 <div className="flex items-start gap-4">
@@ -268,6 +303,7 @@ export default function SidebarModals({
         latestVersion={latestVersion}
         installMode={installMode}
         selfUpdateDisabled={selfUpdateDisabled}
+        restartSupported={restartSupported}
       />
     </>
   );

@@ -7,7 +7,7 @@ import { NodeStat, NodeStatRow } from '@/modules/agent-monitor/graph/NodeStat';
 import type { MonitorFlowNode } from '@/modules/agent-monitor/graph/buildFlowGraph';
 import { FocusRing } from '@/modules/agent-monitor/graph/FocusRing';
 import { KillButton } from '@/modules/agent-monitor/graph/KillButton';
-import type { GraphNode } from '@/modules/agent-monitor/graph/layoutMonitorTree';
+import { sessionNodeId, type GraphNode } from '@/modules/agent-monitor/graph/layoutMonitorTree';
 import { useMonitorFlowEnv } from '@/modules/agent-monitor/graph/monitorFlowEnv';
 import { StateGlyph } from '@/modules/agent-monitor/graph/StateGlyph';
 import { STATE_STYLE } from '@/modules/agent-monitor/graph/stateStyle';
@@ -23,32 +23,22 @@ type Stat = { icon: LucideIcon; value: string; label: string };
 function describe(node: CardGraphNode, now: number, t: Translate) {
   const stat = (key: string, icon: LucideIcon, value: string): Stat => ({ icon, value, label: t(`graph.stat.${key}`, { value }) });
   switch (node.kind) {
-    case 'session': {
+    case 'orchestrator': {
       const { session } = node;
+      const { orchestrator } = session;
+      const working = node.state === 'running' || node.state === 'waiting';
       const stats: Stat[] = [];
-      if (session.state !== 'idle' && session.runStartedAt) stats.push(stat('elapsed', Clock, formatClock(now - session.runStartedAt)));
+      if (working && session.runStartedAt) stats.push(stat('elapsed', Clock, formatClock(now - session.runStartedAt)));
+      if (orchestrator.contextTokens !== null) stats.push(stat('context', Brain, formatTokenCount(orchestrator.contextTokens)));
       // The numbers of the whole process tree; not measured yet means no chip, and an unmeasured CPU reads "—", never 0.
       if (session.usage) stats.push(stat('cpu', Cpu, formatPercent(session.usage.cpuPercent)), stat('memory', MemoryStick, formatBytes(session.usage.rssBytes)));
       return {
         title: session.label,
-        hint: `${session.projectName ?? t('graph.noProject')} · ${t(`state.${session.state}`)}`,
+        hint: `${session.projectName ?? t('graph.noProject')} · ${t(`state.${node.state}`)}`,
         stats,
-        toolLine: '',
+        // The tool it runs; else the name of a profile's main agent. A plain chat's "Main agent" is not worth a line.
+        toolLine: orchestrator.lastToolName ? `▸ ${orchestrator.lastToolName}` : (orchestrator.fromProfile ? orchestrator.name : ''),
         ariaLabel: t('graph.selectSession', { name: session.label }),
-      };
-    }
-    case 'orchestrator': {
-      const { orchestrator, runStartedAt } = node.session;
-      const working = node.state === 'running' || node.state === 'waiting';
-      const stats: Stat[] = [];
-      if (working && runStartedAt) stats.push(stat('elapsed', Clock, formatClock(now - runStartedAt)));
-      if (orchestrator.contextTokens !== null) stats.push(stat('context', Brain, formatTokenCount(orchestrator.contextTokens)));
-      return {
-        title: orchestrator.name,
-        hint: t(`state.${node.state}`),
-        stats,
-        toolLine: orchestrator.lastToolName ? `▸ ${orchestrator.lastToolName}` : t(orchestrator.fromProfile ? 'graph.orchestrator' : 'graph.mainAgent'),
-        ariaLabel: t('graph.selectMain', { name: orchestrator.name }),
       };
     }
     case 'agent': {
@@ -71,8 +61,8 @@ function describe(node: CardGraphNode, now: number, t: Translate) {
 }
 
 /**
- * The box of a session, a main agent (orchestrator), a sub-agent or the "+N finished" fold, with its connectors: the
- * incoming one at the left, the outgoing one at the right (the session has no incoming, an agent no outgoing, the fold none
+ * The box of a session with its main agent (orchestrator), a sub-agent or the "+N finished" fold, with its connectors: the
+ * incoming one at the left, the outgoing one at the right (the main box has no incoming, an agent no outgoing, the fold none
  * at all: see `buildFlowGraph.ts`, which declares the same dots). All but the
  * fold are buttons: focusable, Enter/Space or a click selects, and a focused one carries the ring and reads as pressed.
  * React Flow positions and drags this component; the connectors are drawn dots, never draggable.
@@ -83,7 +73,8 @@ export function MonitorFlowCardNode({ data }: NodeProps<MonitorFlowNode>) {
   const node = data.graphNode as CardGraphNode;
   const style = STATE_STYLE[node.state];
   const folded = node.kind === 'folded';
-  const focused = node.id === highlightId;
+  // The main box is the session too: a focus on the session (`session:` id) rings it as well.
+  const focused = node.id === highlightId || (node.kind === 'orchestrator' && highlightId === sessionNodeId(node.sessionId));
   // A finished box recedes (dimmer) so the eye stays on what is still working.
   const settled = node.state === 'done' || node.state === 'stopped';
   const { title, hint, stats, toolLine, ariaLabel } = describe(node, now, t as Translate);
@@ -109,7 +100,7 @@ export function MonitorFlowCardNode({ data }: NodeProps<MonitorFlowNode>) {
 
   return (
     <div className="relative h-full w-full">
-      {(node.kind === 'orchestrator' || node.kind === 'agent') && <Handle type="target" position={Position.Left} isConnectable={false} />}
+      {node.kind === 'agent' && <Handle type="target" position={Position.Left} isConnectable={false} />}
       {folded ? (
         <div
           className="h-full w-full"
@@ -143,7 +134,7 @@ export function MonitorFlowCardNode({ data }: NodeProps<MonitorFlowNode>) {
       )}
       {/* Beside the box's own button, never inside it: the focused main agent or sub-agent can be stopped or killed from here. */}
       {focused && <KillButton node={node} />}
-      {(node.kind === 'session' || node.kind === 'orchestrator') && <Handle type="source" position={Position.Right} isConnectable={false} />}
+      {node.kind === 'orchestrator' && <Handle type="source" position={Position.Right} isConnectable={false} />}
     </div>
   );
 }

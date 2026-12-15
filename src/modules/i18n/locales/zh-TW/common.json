@@ -275,5 +275,26 @@
     "loadError": "無法載入主機清單。清單載入後，所選主機的分頁將會恢復。",
     "retry": "重試",
     "openLocal": "開啟 Local"
+  },
+  "splitPanes": {
+    "layoutLabel": "聊天版面",
+    "presets": {
+      "single": "單一聊天",
+      "cols2": "兩欄",
+      "cols3": "三欄",
+      "grid2x2": "2 × 2 格線"
+    },
+    "closePane": "關閉窗格",
+    "sessionNotFound": "找不到工作階段",
+    "loadingSession": "正在載入工作階段…",
+    "emptyPane": "此窗格中沒有聊天",
+    "newChat": "新聊天",
+    "needsApproval": "等待核准",
+    "running": "執行中",
+    "resizeColumns": "調整欄寬",
+    "newChatIn": "新聊天位於",
+    "chooseProject": "專案",
+    "startNewChat": "開始新聊天",
+    "paneSwitcher": "已開啟的聊天"
   }
 }

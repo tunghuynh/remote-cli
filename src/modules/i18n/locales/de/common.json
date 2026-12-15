@@ -245,5 +245,26 @@
     "loadError": "Die Liste der Hosts konnte nicht geladen werden. Der ausgewählte Host-Tab kehrt zurück, sobald die Liste geladen ist.",
     "retry": "Erneut versuchen",
     "openLocal": "Local öffnen"
+  },
+  "splitPanes": {
+    "layoutLabel": "Chat-Layout",
+    "presets": {
+      "single": "Ein Chat",
+      "cols2": "Zwei Spalten",
+      "cols3": "Drei Spalten",
+      "grid2x2": "2 × 2-Raster"
+    },
+    "closePane": "Bereich schließen",
+    "sessionNotFound": "Sitzung nicht gefunden",
+    "loadingSession": "Sitzung wird geladen…",
+    "emptyPane": "Kein Chat in diesem Bereich",
+    "newChat": "Neuer Chat",
+    "needsApproval": "Wartet auf Freigabe",
+    "running": "Läuft",
+    "resizeColumns": "Spaltenbreite ändern",
+    "newChatIn": "Neuer Chat in",
+    "chooseProject": "Projekt",
+    "startNewChat": "Neuen Chat starten",
+    "paneSwitcher": "Offene Chats"
   }
 }

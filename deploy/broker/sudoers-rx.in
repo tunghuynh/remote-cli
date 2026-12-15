@@ -1,5 +1,0 @@
-# Installed by install-broker.sh: the single privilege @RXUSER@ has. Only rx-docker, only without arguments
-# (or with --audit). rx-docker validates everything again and refuses what the grammar does not list.
-Cmnd_Alias RX_DOCKER = /usr/bin/python3 -I -S @LIBDIR@/rx-docker "", /usr/bin/python3 -I -S @LIBDIR@/rx-docker --audit
-Defaults!RX_DOCKER env_reset, !setenv, secure_path="/usr/sbin:/usr/bin:/sbin:/bin", !requiretty
-@RXUSER@ ALL=(root) NOPASSWD: RX_DOCKER

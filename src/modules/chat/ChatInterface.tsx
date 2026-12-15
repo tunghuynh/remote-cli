@@ -12,6 +12,7 @@ import { TranscriptSessionContext } from '@/modules/chat/context/TranscriptSessi
 import { api } from '@/shared/api';
 import type {
   ChatMessage,
+  PendingPermissionRequest,
   Project,
   ProjectSession,
   SessionEstablishedContext,
@@ -24,6 +25,11 @@ import { useChatSessionState } from '@/modules/chat/hooks/useChatSessionState';
 import { useChatRealtimeHandlers } from '@/modules/chat/hooks/useChatRealtimeHandlers';
 import { useChatComposerState } from '@/modules/chat/hooks/useChatComposerState';
 import { useSessionStore, type SessionStore } from '@/modules/chat/hooks/useSessionStore';
+import {
+  useIngestionPendingPermissions,
+  useRealtimeIngestion,
+} from '@/modules/chat/realtime/useRealtimeIngestion';
+import { useOptionalRealtimeIngestion } from '@/modules/chat/realtime/RealtimeIngestionContext';
 import {
   useProcessingSessions,
   useSessionProtectionActions,
@@ -50,7 +56,28 @@ type ChatInterfaceProps = {
   onTaskClick?: (...args: unknown[]) => void;
   onShowAllTasks?: (() => void) | null;
   sessionStore?: SessionStore;
+  /**
+   * False for a split pane that is on screen but not focused: it leaves the
+   * palette, the global provider and Escape to the focused pane. Default true.
+   */
+  isFocusedPane?: boolean;
+  /** Set for a chat in a split pane: scopes its new-chat draft and turns on the pane rules. */
+  paneId?: string;
+  /**
+   * The pane id that scopes this chat's new-chat draft; null = the project's
+   * plain draft. Defaults to `paneId`. Lets the first new chat of a project
+   * keep the draft it had before the layout was split.
+   */
+  draftPaneId?: string | null;
+  /**
+   * Called when the user points at or types into this chat. Not on focus
+   * alone: a panel that focuses itself (a question from the agent) must not
+   * steal the focused pane.
+   */
+  onActivatePane?: () => void;
 };
+
+const NO_PALETTE_OPS = {};
 
 /**
  * Used by the project-workspace module (via the chat barrel) to render a
@@ -74,7 +101,12 @@ function ChatInterface({
   newSessionTrigger,
   onShowAllTasks,
   sessionStore: injectedSessionStore,
+  isFocusedPane = true,
+  paneId,
+  draftPaneId,
+  onActivatePane,
 }: ChatInterfaceProps) {
+  const rootRef = useRef<HTMLDivElement>(null);
   const { tasksEnabled, isTaskMasterInstalled } = useTasksSettings();
   const { subscribe } = useWebSocket();
   const { t } = useTranslation('chat');
@@ -88,23 +120,23 @@ function ChatInterface({
 
   const localSessionStore = useSessionStore();
   const sessionStore = injectedSessionStore || localSessionStore;
-  const streamTimerRef = useRef<number | null>(null);
-  const accumulatedStreamRef = useRef('');
-  // When each session's `chat.subscribe` was last sent; idle acks older than
-  // a later local request are discarded as stale.
-  const statusCheckSentAtRef = useRef(new Map<string, number>());
-  // Highest live `seq` observed per session. Written by the realtime handler
-  // on every sequenced frame, read whenever a `chat.subscribe` is sent so the
-  // server replays only the events this client actually missed.
-  const lastSeqRef = useRef(new Map<string, number>());
-
-  const resetStreamingState = useCallback(() => {
-    if (streamTimerRef.current) {
-      clearTimeout(streamTimerRef.current);
-      streamTimerRef.current = null;
-    }
-    accumulatedStreamRef.current = '';
-  }, []);
+  // The workspace mounts one ingestion core for every chat view. Rendered on
+  // its own (no workspace around it), this view runs a core of its own.
+  const workspaceIngestion = useOptionalRealtimeIngestion();
+  const localIngestion = useRealtimeIngestion({
+    enabled: !workspaceIngestion,
+    subscribe,
+    sessionStore,
+    onSessionProcessing,
+    onSessionIdle,
+    onSessionBackground,
+    getSessionActivity,
+  });
+  const ingestion = workspaceIngestion ?? localIngestion;
+  // When each session's `chat.subscribe` was last sent (stale idle-ack guard)
+  // and the highest live `seq` seen per session (sent as `lastSeq`). Both are
+  // kept by the core, which sees every frame.
+  const { statusCheckSentAtRef, lastSeqRef } = ingestion;
 
   const {
     provider,
@@ -116,8 +148,6 @@ function ChatInterface({
     currentProviderModel,
     currentProviderModelOptions,
     permissionMode,
-    pendingPermissionRequests,
-    setPendingPermissionRequests,
     availablePermissionModes,
     selectPermissionMode,
     cyclePermissionMode,
@@ -132,6 +162,8 @@ function ChatInterface({
   } = useChatProviderState({
     selectedSession,
     selectedProject,
+    isFocusedPane,
+    paneId,
   });
 
   const {
@@ -178,11 +210,21 @@ function ChatInterface({
     newSessionTrigger,
     processingSessions,
     onSessionIdle,
-    resetStreamingState,
     statusCheckSentAtRef,
     lastSeqRef,
     sessionStore,
+    provider,
   });
+
+  // Permission prompts are kept per session by the ingestion core; this view
+  // shows and answers those of its own session.
+  const viewSessionId = selectedSession?.id || currentSessionId || null;
+  const pendingPermissionRequests = useIngestionPendingPermissions(ingestion, viewSessionId);
+  const setPendingPermissionRequests = useCallback((
+    update: PendingPermissionRequest[] | ((previous: PendingPermissionRequest[]) => PendingPermissionRequest[]),
+  ) => {
+    ingestion.updatePendingPermissions(viewSessionId, update);
+  }, [ingestion, viewSessionId]);
 
   // Brand-new conversation: the composer allocated a stable session id via
   // the session gateway before the first send. Record it locally and put it
@@ -257,6 +299,7 @@ function ChatInterface({
     beginEditMessage,
     cancelEditMessage,
   } = useChatComposerState({
+    paneId: draftPaneId === undefined ? paneId : draftPaneId ?? undefined,
     selectedProject,
     selectedSession,
     currentSessionId,
@@ -298,28 +341,17 @@ function ChatInterface({
         lastSeq: lastSeqRef.current.get(selectedSession.id) ?? 0,
       }],
     });
-  }, [isActive, requestLatestMessages, selectedProject, selectedSession, sendMessage]);
+  }, [isActive, lastSeqRef, requestLatestMessages, selectedProject, selectedSession, sendMessage, statusCheckSentAtRef]);
 
   useChatRealtimeHandlers({
+    ingestion,
     isActive,
-    subscribe,
-    provider,
+    isFocusedView: isFocusedPane,
     selectedSession,
     currentSessionId,
     setTokenBudget,
-    pendingPermissionRequests,
-    setPendingPermissionRequests,
-    streamTimerRef,
-    accumulatedStreamRef,
-    lastSeqRef,
-    statusCheckSentAtRef,
-    onSessionProcessing,
-    onSessionIdle,
-    onSessionBackground,
-    getSessionActivity,
     onWebSocketReconnect: handleWebSocketReconnect,
     requestLatestMessages,
-    sessionStore,
   });
 
   // Lets other modules (the quick settings Commands tab) hand text to the
@@ -341,7 +373,8 @@ function ChatInterface({
     });
   }, [setInput, textareaRef]);
 
-  usePaletteOpsRegister({ insertComposerText });
+  const paletteOps = useMemo(() => ({ insertComposerText }), [insertComposerText]);
+  usePaletteOpsRegister(isFocusedPane ? paletteOps : NO_PALETTE_OPS);
 
   useEffect(() => {
     if (!canAbortSession) {
@@ -352,6 +385,19 @@ function ChatInterface({
       if (event.key !== 'Escape' || event.repeat || event.defaultPrevented) {
         return;
       }
+      // Escape stops the run of the focused pane only. Among split panes it
+      // also needs the keyboard focus inside that pane (or nowhere): focus
+      // moved by a URL change alone never makes Escape stop another pane's run.
+      if (!isFocusedPane) {
+        return;
+      }
+      if (paneId) {
+        const activeElement = document.activeElement;
+        const focusIsNowhere = !activeElement || activeElement === document.body;
+        if (!focusIsNowhere && !rootRef.current?.contains(activeElement)) {
+          return;
+        }
+      }
 
       event.preventDefault();
       handleAbortSession();
@@ -361,13 +407,7 @@ function ChatInterface({
     return () => {
       document.removeEventListener('keydown', handleGlobalEscape, { capture: true });
     };
-  }, [canAbortSession, handleAbortSession]);
-
-  useEffect(() => {
-    return () => {
-      resetStreamingState();
-    };
-  }, [resetStreamingState]);
+  }, [canAbortSession, handleAbortSession, isFocusedPane, paneId]);
 
   /**
    * Branches the conversation into a new session that ends at this message,
@@ -475,7 +515,12 @@ function ChatInterface({
 
   return (
     <PermissionContext.Provider value={permissionContextValue}>
-      <div className="flex h-full min-h-0 flex-col">
+      <div
+        ref={rootRef}
+        className="flex h-full min-h-0 flex-col"
+        onPointerDownCapture={onActivatePane}
+        onKeyDownCapture={onActivatePane}
+      >
         <MarkdownWorkspaceContext.Provider value={markdownWorkspaceValue}>
           <TranscriptSessionContext.Provider value={transcriptSessionValue}>
             <ChatMessagesPane

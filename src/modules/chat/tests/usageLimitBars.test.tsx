@@ -30,20 +30,20 @@ test('the dialog shows one progress bar per window with its percentage and reset
   assert.ok(bars[1].firstElementChild?.className.includes('bg-amber-500'));
 });
 
-test('the input bar shows the fullest window, turns red near the limit and opens the dialog', () => {
+test('the input bar shows the five-hour window, turns red near the limit and opens the dialog', () => {
   const onOpen = vi.fn();
   render(
     <ComposerLimitBar
       onOpen={onOpen}
       usage={usage([
-        { type: 'five_hour', utilization: 0.3, status: 'allowed' },
-        { type: 'seven_day', utilization: 0.93, status: 'allowed' },
+        { type: 'five_hour', utilization: 0.93, status: 'allowed' },
+        { type: 'seven_day', utilization: 0.3, status: 'allowed' },
       ])}
     />,
   );
 
   const button = screen.getByRole('button');
-  assert.match(button.getAttribute('title') ?? '', /Weekly limit · 93% used/);
+  assert.match(button.getAttribute('title') ?? '', /5-hour limit · 93% used/);
   const fill = button.querySelector('span > span') as HTMLElement;
   assert.equal(fill.style.width, '93%');
   assert.ok(fill.className.includes('bg-red-500'));

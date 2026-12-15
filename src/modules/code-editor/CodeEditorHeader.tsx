@@ -105,6 +105,11 @@ export default function CodeEditorHeader({
             )}
           </div>
           <div className="flex min-w-0 items-center gap-1">
+            {file.projectName && (
+              <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                {file.projectName}
+              </span>
+            )}
             <p className="truncate text-xs text-gray-500 dark:text-gray-400" title={file.path}>{file.path}</p>
             <button
               type="button"

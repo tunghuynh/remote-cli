@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 
 import { api } from "@/shared/api";
 import type { ReleaseInfo,InstallMode } from "@/shared/types";
+import { RestartServerButton } from "@/shared/ui/RestartServerButton";
 import { copyTextToClipboard,IS_PLATFORM } from "@/shared/utils";
 
 type VersionUpgradeModalProps = {
@@ -15,6 +16,7 @@ type VersionUpgradeModalProps = {
     latestVersion: string | null;
     installMode: InstallMode;
     selfUpdateDisabled?: boolean;
+    restartSupported?: boolean;
 };
 
 const RELOAD_COUNTDOWN_START = 120;
@@ -27,7 +29,8 @@ export function VersionUpgradeModal({
     currentVersion,
     latestVersion,
     installMode,
-    selfUpdateDisabled = false
+    selfUpdateDisabled = false,
+    restartSupported = false
 }: VersionUpgradeModalProps) {
     const { t } = useTranslation('common');
     const upgradeCommand = installMode === 'npm'
@@ -38,6 +41,7 @@ export function VersionUpgradeModal({
     const [isUpdating, setIsUpdating] = useState(false);
     const [updateOutput, setUpdateOutput] = useState('');
     const [updateError, setUpdateError] = useState('');
+    const [updateCompleted, setUpdateCompleted] = useState(false);
     const [reloadCountdown, setReloadCountdown] = useState<number | null>(null);
 
     useEffect(() => {
@@ -72,6 +76,7 @@ export function VersionUpgradeModal({
         setUpdateOutput(t('versionUpdate.startingUpdate') + '\n');
         setReloadCountdown(IS_PLATFORM ? RELOAD_COUNTDOWN_START : null);
         setUpdateError('');
+        setUpdateCompleted(false);
 
         try {
             // Call the backend API to run the update command
@@ -106,7 +111,8 @@ export function VersionUpgradeModal({
             if (response.ok) {
                 setUpdateOutput(prev => prev + (data.output || '') + '\n');
                 setUpdateOutput(prev => prev + '\n✅ ' + t('versionUpdate.updateCompleted') + '\n');
-                if (!IS_PLATFORM) {
+                setUpdateCompleted(true);
+                if (!IS_PLATFORM && !restartSupported) {
                     setUpdateOutput(prev => prev + t('versionUpdate.restartServer') + '\n');
                 }
             } else {
@@ -127,7 +133,7 @@ export function VersionUpgradeModal({
         } finally {
             setIsUpdating(false);
         }
-    }, [t]);
+    }, [t, restartSupported]);
 
     if (!isOpen) return null;
 
@@ -253,6 +259,17 @@ export function VersionUpgradeModal({
                     >
                         {updateOutput ? t('versionUpdate.buttons.close') : t('versionUpdate.buttons.later')}
                     </button>
+                    {updateCompleted && restartSupported && (
+                        <div className="flex-1">
+                            <RestartServerButton
+                                label={t('versionUpdate.buttons.restart')}
+                                busyLabel={t('versionUpdate.restarting')}
+                                failedLabel={t('versionUpdate.restartFailed')}
+                                hint={t('versionUpdate.restartHint')}
+                                className="flex w-full items-center justify-center gap-2 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-blue-400"
+                            />
+                        </div>
+                    )}
                     {!updateOutput && selfUpdateDisabled && (
                         <p className="flex-1 self-center text-xs text-gray-500 dark:text-gray-400" data-testid="version-managed-note">
                             {t('versionUpdate.managedByHost')}

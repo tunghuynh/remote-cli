@@ -245,5 +245,26 @@
     "loadError": "Не удалось загрузить список хостов. Вкладка выбранного хоста вернётся, когда список загрузится.",
     "retry": "Повторить",
     "openLocal": "Открыть Local"
+  },
+  "splitPanes": {
+    "layoutLabel": "Раскладка чатов",
+    "presets": {
+      "single": "Один чат",
+      "cols2": "Две колонки",
+      "cols3": "Три колонки",
+      "grid2x2": "Сетка 2 × 2"
+    },
+    "closePane": "Закрыть панель",
+    "sessionNotFound": "Сессия не найдена",
+    "loadingSession": "Загрузка сессии…",
+    "emptyPane": "В этой панели нет чата",
+    "newChat": "Новый чат",
+    "needsApproval": "Ожидает подтверждения",
+    "running": "Выполняется",
+    "resizeColumns": "Изменить ширину колонок",
+    "newChatIn": "Новый чат в",
+    "chooseProject": "Проект",
+    "startNewChat": "Начать новый чат",
+    "paneSwitcher": "Открытые чаты"
   }
 }

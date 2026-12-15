@@ -2,13 +2,13 @@ import { StickyNote } from 'lucide-react';
 
 import { Tooltip } from '@/shared/ui/Tooltip';
 import { cn } from '@/shared/utils';
-import { SESSION_COLOR_FILL, hasSessionMeta, type SessionMeta } from '@/shared/session-meta';
+import type { SessionMeta } from '@/shared/session-meta';
 
 const VISIBLE_TAGS = 2;
 
-/** The colour dot, first tags and note marker of a conversation; renders nothing when it has none. */
+/** The first tags and note marker of a conversation; renders nothing when it has neither. The colour is the row's left border. */
 export default function SessionMetaBadges({ meta, className }: { meta: SessionMeta; className?: string }) {
-  if (!hasSessionMeta(meta)) {
+  if (meta.tags.length === 0 && !meta.note) {
     return null;
   }
   const shown = meta.tags.slice(0, VISIBLE_TAGS);
@@ -16,13 +16,6 @@ export default function SessionMetaBadges({ meta, className }: { meta: SessionMe
 
   return (
     <span className={cn('flex min-w-0 items-center gap-1', className)} data-testid="session-meta-badges">
-      {meta.color && (
-        <span
-          role="img"
-          aria-label={`Colour ${meta.color}`}
-          className={cn('h-2 w-2 flex-shrink-0 rounded-full', SESSION_COLOR_FILL[meta.color])}
-        />
-      )}
       {shown.map((tag) => (
         <span key={tag} className="max-w-[72px] truncate rounded bg-muted px-1 text-[10px] leading-4 text-muted-foreground">
           {tag}

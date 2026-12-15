@@ -16,7 +16,7 @@ const HANDLE_SIZE = 8;
 
 /**
  * The connectors a box has, so there is a dot exactly where an edge starts or ends: an incoming one at the left-middle and an
- * outgoing one at the right-middle. The session is a root (outgoing only), the main agent has both, an agent or a process
+ * outgoing one at the right-middle. The main box is the root (outgoing only), an agent or a process
  * group is a leaf (incoming only), the fold has none. Declared here as well as drawn by the node component, so the edges
  * can be placed before the boxes are measured.
  */
@@ -25,8 +25,7 @@ function handlesFor(graphNode: GraphNode): MonitorFlowNode['handles'] {
   const target = { type: 'target' as const, position: Position.Left, x: -HANDLE_SIZE / 2, y, width: HANDLE_SIZE, height: HANDLE_SIZE };
   const source = { type: 'source' as const, position: Position.Right, x: graphNode.w - HANDLE_SIZE / 2, y, width: HANDLE_SIZE, height: HANDLE_SIZE };
   switch (graphNode.kind) {
-    case 'session': return [source];
-    case 'orchestrator': return [target, source];
+    case 'orchestrator': return [source];
     case 'agent':
     case 'process': return [target];
     default: return [];

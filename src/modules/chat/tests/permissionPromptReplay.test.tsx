@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { renderHook } from '@testing-library/react';
 import { test } from 'vitest';
 
-import { useChatRealtimeHandlers } from '@/modules/chat/hooks/useChatRealtimeHandlers';
+import { useRealtimeChatView } from '@/modules/chat/tests/helpers/useRealtimeChatView';
 import type { ServerEvent, ProjectSession, PendingPermissionRequest } from '@/shared/types';
 import type { SessionStore } from '@/modules/chat/hooks/useSessionStore';
 
@@ -19,7 +19,7 @@ const renderHandlers = () => {
   let listener: ((event: ServerEvent) => void) | null = null;
   let pending: PendingPermissionRequest[] = [];
 
-  renderHook(() => useChatRealtimeHandlers({
+  renderHook(() => useRealtimeChatView({
     isActive: true,
     subscribe: (fn) => {
       listener = fn;

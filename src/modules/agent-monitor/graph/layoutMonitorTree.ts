@@ -2,7 +2,7 @@ import type { AgentMonitorNode, AgentMonitorProcessGroup, AgentMonitorSession, A
 
 /** One box of the graph. The layout only decides where it sits (the INITIAL position: the user may drag it afterwards) and how big it is. */
 export type GraphNode =
-  | { id: string; kind: 'session'; x: number; y: number; w: number; h: number; state: AgentMonitorState; sessionId: string; session: AgentMonitorSession }
+  /** The session and its main agent in one box: the chat's title, its run and its process tree's numbers, and the main agent's last tool. */
   | { id: string; kind: 'orchestrator'; x: number; y: number; w: number; h: number; state: AgentMonitorState; sessionId: string; session: AgentMonitorSession }
   | { id: string; kind: 'agent'; x: number; y: number; w: number; h: number; state: AgentMonitorState; sessionId: string; agent: AgentMonitorNode }
   /** A group of OS processes the session's Claude process started (tools, MCP servers). No state machine: `running` while the session works, else `done`. */
@@ -13,8 +13,8 @@ export type GraphEdge = {
   id: string;
   from: string;
   to: string;
-  /** `link` joins session and orchestrator, `agent` the orchestrator and an agent, `process` the orchestrator and a process group. */
-  kind: 'link' | 'agent' | 'process';
+  /** `agent` joins the main box and an agent, `process` the main box and a process group. */
+  kind: 'agent' | 'process';
   /** The child is working: dots flow along the edge. */
   flowing: boolean;
   /** Stroke width in px; grows with the child's token rate (a process edge stays thin). */
@@ -33,11 +33,10 @@ export type GraphLayout = {
   omittedProcesses: number;
 };
 
-/** Each session is the root of its own tree: session, then its orchestrator, then the leaves (agents, finished chip, process groups). */
-const COLUMN_X = { session: 0, orchestrator: 178, leaf: 356 } as const;
+/** Each session is its own tree: one box for the session and its main agent, then the leaves (agents, finished chip, process groups). */
+const COLUMN_X = { orchestrator: 0, leaf: 208 } as const;
 const SIZE = {
-  session: { w: 150, h: 58 },
-  orchestrator: { w: 150, h: 58 },
+  orchestrator: { w: 190, h: 58 },
   agent: { w: 172, h: 58 },
   process: { w: 172, h: 46 },
   folded: { w: 172, h: 34 },
@@ -75,9 +74,9 @@ type LeafRow =
 const rowHeight = (row: LeafRow): number => SIZE[row.kind].h;
 
 /**
- * Places one tree per session, left to right: the session is the root, its orchestrator the next column, and the leaves
- * stack in the last column: agents first, then the "+N finished" chip, then the session's process groups. A session block
- * is as tall as its leaf stack; the session and orchestrator boxes sit at the block's middle. Pure: the same sessions
+ * Places one tree per session, left to right: the session's one main box is the root, and the leaves stack in the next
+ * column: agents first, then the "+N finished" chip, then the session's process groups. A session block is as tall as its
+ * leaf stack; the main box sits at the block's middle. Pure: the same sessions
  * always give the same boxes. The graph component uses these positions only for nodes it has not placed yet: a box the user
  * dragged keeps the dragged position (see `nodePositions.ts`).
  * Caps: `maxAgents` agent boxes overall, and `maxProcesses` process boxes overall with at most
@@ -119,15 +118,11 @@ export function layoutMonitorTree(
   for (const { session, rows } of blocks) {
     const heights = rows.map(rowHeight);
     const stackHeight = heights.reduce((sum, h) => sum + h, 0) + Math.max(0, rows.length - 1) * ROW_GAP;
-    const blockHeight = Math.max(stackHeight, SIZE.session.h);
+    const blockHeight = Math.max(stackHeight, SIZE.orchestrator.h);
     const middle = cursor + blockHeight / 2;
 
-    const sessionNode: GraphNode = { id: sessionNodeId(session.id), kind: 'session', ...columnPosition(middle, 'session'), ...SIZE.session, state: session.state === 'idle' ? 'done' : session.state, sessionId: session.id, session };
-    const orchestratorNode: GraphNode = { id: orchestratorNodeId(session.id), kind: 'orchestrator', ...columnPosition(middle, 'orchestrator'), ...SIZE.orchestrator, state: session.orchestrator.state, sessionId: session.id, session };
-    nodes.push(sessionNode, orchestratorNode);
-    edges.push(
-      makeEdge(sessionNode, orchestratorNode, 'link', session.orchestrator.state === 'running' || session.orchestrator.state === 'waiting', 0, session.orchestrator.state),
-    );
+    const orchestratorNode: GraphNode = { id: orchestratorNodeId(session.id), kind: 'orchestrator', x: COLUMN_X.orchestrator, y: middle - SIZE.orchestrator.h / 2, ...SIZE.orchestrator, state: session.orchestrator.state, sessionId: session.id, session };
+    nodes.push(orchestratorNode);
 
     // Process groups have no state of their own: they read as running while the session works.
     const processState: AgentMonitorState = session.state === 'idle' ? 'done' : 'running';
@@ -154,11 +149,6 @@ export function layoutMonitorTree(
   const height = Math.max(0, cursor - (blocks.length > 0 ? BLOCK_GAP : 0));
   return { nodes, edges, width: COLUMN_X.leaf + SIZE.agent.w, height, omittedAgents, omittedProcesses };
 }
-
-const columnPosition = (middle: number, column: 'session' | 'orchestrator'): { x: number; y: number } => ({
-  x: COLUMN_X[column],
-  y: middle - SIZE[column].h / 2,
-});
 
 function makeEdge(from: GraphNode, to: GraphNode, kind: GraphEdge['kind'], flowing: boolean, tokensPerSecond: number, state: AgentMonitorState): GraphEdge {
   return {

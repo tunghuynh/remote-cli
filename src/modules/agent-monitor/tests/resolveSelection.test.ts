@@ -18,12 +18,12 @@ const snapshot = makeSnapshot({
 describe('resolveSelection', () => {
   it('a session focus (no node) is the session', () => {
     const selection = resolveSelection(snapshot, { sessionKey: 's1', nodeKey: null });
-    expect(selection).toMatchObject({ kind: 'session', main: false });
+    expect(selection).toMatchObject({ kind: 'session' });
     expect(selection?.session.id).toBe('s1');
   });
 
-  it('the main agent node is the session too, flagged as the main agent', () => {
-    expect(resolveSelection(snapshot, { sessionKey: 's1', nodeKey: 'orch:s1' })).toMatchObject({ kind: 'session', main: true });
+  it('the main box is the session too', () => {
+    expect(resolveSelection(snapshot, { sessionKey: 's1', nodeKey: 'orch:s1' })).toMatchObject({ kind: 'session' });
   });
 
   it('an agent node is that agent of that session', () => {
@@ -40,7 +40,7 @@ describe('resolveSelection', () => {
   });
 
   it('the fold node falls back to its session', () => {
-    expect(resolveSelection(snapshot, { sessionKey: 's1', nodeKey: 'folded:s1' })).toMatchObject({ kind: 'session', main: false });
+    expect(resolveSelection(snapshot, { sessionKey: 's1', nodeKey: 'folded:s1' })).toMatchObject({ kind: 'session' });
   });
 
   it('is null with no focus, for a session that left the snapshot, and for a node that is gone', () => {

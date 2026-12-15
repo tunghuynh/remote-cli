@@ -1,43 +1,39 @@
-import { FolderPlus, Plus, RefreshCw, Search, Settings, X, PanelLeftClose } from 'lucide-react';
+import { Activity, PanelLeftClose, RefreshCw, Settings } from 'lucide-react';
 import type { TFunction } from 'i18next';
 
-import { Button, Input } from '@/shared/ui';
+import { Button } from '@/shared/ui';
 import { BRAND_WORDMARK_FONT_FAMILY } from '@/shared/constants';
-import { IS_PLATFORM } from '@/shared/utils';
-import type { SidebarSearchMode } from '@/shared/types';
+import { IS_PLATFORM, cn } from '@/shared/utils';
+import type { Project, SidebarSearchMode } from '@/shared/types';
 import RemoteCliLogo from '@/shared/ui/RemoteCliLogo';
 import { PendingSettingsBadge } from '@/modules/agent-profiles';
-import SidebarModeTabs from '@/modules/sidebar/SidebarModeTabs';
-
-const MOD_KEY =
-  typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl';
+import NewConversationMenu from '@/modules/sidebar/NewConversationMenu';
+import SidebarSearchBar from '@/modules/sidebar/SidebarSearchBar';
 
 type SidebarHeaderProps = {
-  isPWA: boolean;
-  isMobile: boolean;
   isLoading: boolean;
-  projectsCount: number;
+  projects: Project[];
   runningSessionsCount: number;
-  archivedSessionsCount: number;
-  /** Number of conversations in the current list; shown on the Conversations tab, omitted on other tabs. */
-  conversationsCount?: number;
-  isArchivedSessionsLoading: boolean;
   searchFilter: string;
   onSearchFilterChange: (value: string) => void;
   onClearSearchFilter: () => void;
   searchMode: SidebarSearchMode;
   onSearchModeChange: (mode: SidebarSearchMode) => void;
+  /** The project the conversation list is limited to; null = all projects. */
+  projectFilter: string | null;
+  onProjectFilterChange: (projectId: string | null) => void;
   onRefresh: () => void;
   isRefreshing: boolean;
   onShowSettings: () => void;
-  onCreateProject: () => void;
+  onNewSession: (project: Project) => void;
+  onStartInFolder: (path: string) => Promise<void>;
   onCollapseSidebar: () => void;
   t: TFunction;
 };
 
 /** Module-level, not a nested render function, so the wordmark is not remounted on every SidebarHeader render. */
 function LogoBlock({ t }: { t: TFunction }) {
-  return (
+  const logo = (
     <div className="flex min-w-0 items-center gap-2.5">
       <div className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg bg-primary/90 shadow-sm">
         <RemoteCliLogo className="h-[18px] w-[18px] text-primary-foreground" />
@@ -50,231 +46,133 @@ function LogoBlock({ t }: { t: TFunction }) {
       </h1>
     </div>
   );
+  return IS_PLATFORM ? (
+    <a
+      href="https://remotecli.ai/dashboard"
+      className="flex min-w-0 items-center gap-2.5 transition-opacity hover:opacity-80"
+      title={t('tooltips.viewEnvironments')}
+    >
+      {logo}
+    </a>
+  ) : logo;
 }
 
-/** Rendered by SidebarContent at the top of the panel for the search box, search-mode tabs, and the refresh, settings and new-project actions. */
+/** One look for the icon buttons: a tinted square on a phone, a bare ghost icon on desktop. */
+const ICON_BUTTON = 'relative h-8 w-8 rounded-lg bg-muted/50 p-0 text-muted-foreground hover:bg-accent/80 hover:text-foreground md:h-7 md:w-7 md:bg-transparent';
+
+/**
+ * Rendered by SidebarContent at the top of the panel: the logo and the icon row (monitor, refresh, settings, new
+ * conversation, hide), then the search icon beside the project dropdown. Phone and desktop share this one layout.
+ */
 export default function SidebarHeader({
-  isMobile,
   isLoading,
-  projectsCount,
+  projects,
   runningSessionsCount,
-  archivedSessionsCount,
-  conversationsCount,
-  isArchivedSessionsLoading,
   searchFilter,
   onSearchFilterChange,
   onClearSearchFilter,
   searchMode,
   onSearchModeChange,
+  projectFilter,
+  onProjectFilterChange,
   onRefresh,
   isRefreshing,
   onShowSettings,
-  onCreateProject,
+  onNewSession,
+  onStartInFolder,
   onCollapseSidebar,
   t,
 }: SidebarHeaderProps) {
-  const showSearchTools = (projectsCount > 0 || runningSessionsCount > 0 || archivedSessionsCount > 0 || isArchivedSessionsLoading) && !isLoading;
-  const searchPlaceholder = searchMode === 'conversations'
-    ? t('search.conversationsPlaceholder')
-    : searchMode === 'archived'
-      ? t('search.archivedPlaceholder', 'Search archived sessions...')
-      : searchMode === 'running'
-        ? t('search.runningPlaceholder', 'Search running sessions...')
-        : t('projects.searchPlaceholder');
+  const isRunning = searchMode === 'running';
+  const runningLabel = t('search.runningTooltip', 'Running sessions');
+  const runningBadgeText = runningSessionsCount > 99 ? '99+' : String(runningSessionsCount);
+  const searchPlaceholder = isRunning
+    ? t('search.runningPlaceholder', 'Search running sessions...')
+    : t('search.conversationsPlaceholder');
 
   return (
     <div className="flex-shrink-0">
-      {/* Desktop header */}
-      <div
-        className="hidden px-3 pb-2 pt-2 md:block"
-        style={{}}
-      >
+      <div className="px-3 pb-2 pt-2">
         <div className="flex items-center justify-between gap-2">
-          {IS_PLATFORM ? (
-            <a
-              href="https://remotecli.ai/dashboard"
-              className="flex min-w-0 items-center gap-2.5 transition-opacity hover:opacity-80"
-              title={t('tooltips.viewEnvironments')}
-            >
-              <LogoBlock t={t} />
-            </a>
-          ) : (
-            <LogoBlock t={t} />
-          )}
+          <LogoBlock t={t} />
 
-          <div className="flex flex-shrink-0 items-center gap-0.5">
+          <div className="flex flex-shrink-0 items-center gap-1.5 md:gap-0.5">
             <Button
               variant="ghost"
               size="sm"
-              className="h-7 w-7 rounded-lg p-0 text-muted-foreground hover:bg-accent/80 hover:text-foreground"
-              onClick={onRefresh}
-              disabled={isRefreshing}
-              title={t('tooltips.refresh')}
+              className={cn(ICON_BUTTON, isRunning && 'bg-accent text-foreground')}
+              onClick={() => onSearchModeChange(isRunning ? 'conversations' : 'running')}
+              aria-pressed={isRunning}
+              title={runningLabel}
+              aria-label={runningLabel}
             >
-              <RefreshCw
-                className={`h-3.5 w-3.5 ${
-                  isRefreshing ? 'animate-spin' : ''
-                }`}
-              />
+              <Activity className={cn('h-4 w-4 md:h-3.5 md:w-3.5', runningSessionsCount > 0 && 'text-emerald-500')} />
+              {runningSessionsCount > 0 && (
+                <span className="absolute -right-1 -top-1 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-emerald-500 px-0.5 text-[8px] font-semibold leading-none text-white shadow-sm ring-1 ring-background">
+                  {runningBadgeText}
+                </span>
+              )}
             </Button>
             <Button
               variant="ghost"
               size="sm"
-              className="relative h-7 w-7 rounded-lg p-0 text-muted-foreground hover:bg-accent/80 hover:text-foreground"
+              className={ICON_BUTTON}
+              onClick={onRefresh}
+              disabled={isRefreshing}
+              title={t('tooltips.refresh')}
+              aria-label={t('tooltips.refresh')}
+            >
+              <RefreshCw className={cn('h-4 w-4 md:h-3.5 md:w-3.5', isRefreshing && 'animate-spin')} />
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              className={ICON_BUTTON}
               onClick={onShowSettings}
               title={t('actions.settings')}
               aria-label={t('actions.settings')}
             >
-              <Settings className="h-3.5 w-3.5" />
+              <Settings className="h-4 w-4 md:h-3.5 md:w-3.5" />
               <PendingSettingsBadge />
             </Button>
+            <NewConversationMenu
+              projects={projects}
+              onNewSession={onNewSession}
+              onStartInFolder={onStartInFolder}
+              className={cn(ICON_BUTTON, 'bg-primary/90 text-primary-foreground hover:bg-primary md:bg-transparent md:text-muted-foreground md:hover:bg-accent/80 md:hover:text-foreground [&_svg]:size-4 md:[&_svg]:size-3.5')}
+              t={t}
+            />
             <Button
               variant="ghost"
               size="sm"
-              className="h-7 w-7 rounded-lg p-0 text-muted-foreground hover:bg-accent/80 hover:text-foreground"
-              onClick={onCreateProject}
-              title={t('tooltips.createProject')}
-            >
-              <Plus className="h-3.5 w-3.5" />
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-7 w-7 rounded-lg p-0 text-muted-foreground hover:bg-accent/80 hover:text-foreground"
+              className={cn(ICON_BUTTON, 'hidden md:inline-flex')}
               onClick={onCollapseSidebar}
               title={t('tooltips.hideSidebar')}
+              aria-label={t('tooltips.hideSidebar')}
             >
               <PanelLeftClose className="h-3.5 w-3.5" />
             </Button>
           </div>
         </div>
 
-        {/* Search bar */}
-        {showSearchTools && (
-          <div className="mt-2.5 space-y-2">
-            {/* Search mode toggle */}
-            <SidebarModeTabs
-              searchMode={searchMode}
-              onSearchModeChange={onSearchModeChange}
-              runningSessionsCount={runningSessionsCount}
-              projectsCount={projectsCount}
-              conversationsCount={conversationsCount}
+        {!isLoading && (
+          <div className="mt-2.5">
+            <SidebarSearchBar
+              searchFilter={searchFilter}
+              onSearchFilterChange={onSearchFilterChange}
+              onClearSearchFilter={onClearSearchFilter}
+              placeholder={searchPlaceholder}
+              showProjectFilter={!isRunning}
+              projects={projects}
+              projectFilter={projectFilter}
+              onProjectFilterChange={onProjectFilterChange}
               t={t}
             />
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground/50" />
-              <Input
-                type="text"
-                placeholder={searchPlaceholder}
-                value={searchFilter}
-                onChange={(event) => onSearchFilterChange(event.target.value)}
-                className="nav-search-input h-9 rounded-xl border-0 pl-9 pr-14 text-sm transition-all duration-200 placeholder:text-muted-foreground/40 focus-visible:ring-0 focus-visible:ring-offset-0"
-              />
-              {searchFilter ? (
-                <button
-                  onClick={onClearSearchFilter}
-                  aria-label={t('tooltips.clearSearch')}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-0.5 hover:bg-accent"
-                >
-                  <X className="h-3 w-3 text-muted-foreground" />
-                </button>
-              ) : (
-                <kbd
-                  aria-hidden
-                  title={t('tooltips.openCommandPalette')}
-                  className="pointer-events-none absolute right-2.5 top-1/2 hidden -translate-y-1/2 items-center gap-0.5 rounded border border-border/60 bg-muted/40 px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground md:inline-flex"
-                >
-                  {MOD_KEY}
-                  <span>K</span>
-                </kbd>
-              )}
-            </div>
           </div>
         )}
       </div>
 
-      {/* Desktop divider */}
-      <div className="nav-divider hidden md:block" />
-
-      {/* Mobile header */}
-      <div
-        className="px-3 pb-2 pt-2 md:hidden"
-      >
-        <div className="flex items-center justify-between">
-          {IS_PLATFORM ? (
-            <a
-              href="https://remotecli.ai/dashboard"
-              className="flex min-w-0 items-center gap-2.5 transition-opacity active:opacity-70"
-              title={t('tooltips.viewEnvironments')}
-            >
-              <LogoBlock t={t} />
-            </a>
-          ) : (
-            <LogoBlock t={t} />
-          )}
-
-          <div className="flex flex-shrink-0 gap-1.5">
-            <button
-              className="flex h-8 w-8 items-center justify-center rounded-lg bg-muted/50 transition-all active:scale-95"
-              onClick={onRefresh}
-              disabled={isRefreshing}
-            >
-              <RefreshCw className={`h-4 w-4 text-muted-foreground ${isRefreshing ? 'animate-spin' : ''}`} />
-            </button>
-            <button
-              className="relative flex h-8 w-8 items-center justify-center rounded-lg bg-muted/50 transition-all active:scale-95"
-              onClick={onShowSettings}
-              title={t('actions.settings')}
-              aria-label={t('actions.settings')}
-            >
-              <Settings className="h-4 w-4 text-muted-foreground" />
-              <PendingSettingsBadge />
-            </button>
-            <button
-              className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/90 text-primary-foreground transition-all active:scale-95"
-              onClick={onCreateProject}
-            >
-              <FolderPlus className="h-4 w-4" />
-            </button>
-          </div>
-        </div>
-
-        {/* Mobile search */}
-        {showSearchTools && (
-          <div className="mt-2.5 space-y-2">
-            <SidebarModeTabs
-              searchMode={searchMode}
-              onSearchModeChange={onSearchModeChange}
-              runningSessionsCount={runningSessionsCount}
-              projectsCount={projectsCount}
-              conversationsCount={conversationsCount}
-              t={t}
-            />
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground/50" />
-              <Input
-                type="text"
-                placeholder={searchPlaceholder}
-                value={searchFilter}
-                onChange={(event) => onSearchFilterChange(event.target.value)}
-                className="nav-search-input h-10 rounded-xl border-0 pl-10 pr-9 text-sm transition-all duration-200 placeholder:text-muted-foreground/40 focus-visible:ring-0 focus-visible:ring-offset-0"
-              />
-              {searchFilter && (
-                <button
-                  onClick={onClearSearchFilter}
-                  aria-label={t('tooltips.clearSearch')}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 hover:bg-accent"
-                >
-                  <X className="h-3.5 w-3.5 text-muted-foreground" />
-                </button>
-              )}
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Mobile divider */}
-      <div className="nav-divider md:hidden" />
+      <div className="nav-divider" />
     </div>
   );
 }

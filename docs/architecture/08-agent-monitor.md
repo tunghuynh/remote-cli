@@ -3,7 +3,7 @@
 *A live, cross-project picture of which Claude sessions are running anywhere on the machine, which orchestrator is
 delegating to which agents, what they cost in tokens, and how much CPU and memory the sessions use. It reads, and it has
 one write: the **kill button** on a graph box (`POST /api/agent-monitor/kill`, see below).
-Reached from the sidebar's Running tab (desktop and phone), not from Settings and not from a header icon.*
+Reached from the monitor icon in the sidebar header (desktop and phone; it toggles the monitor view, called the Running tab below), not from Settings.*
 
 This document covers the `agent-monitor` module (server `server/modules/agent-monitor/`, client
 `src/modules/agent-monitor/`) and the three core touch points that feed it. It assumes the run model of
@@ -200,8 +200,9 @@ agent, so the next snapshot shows the session `idle` and no node `running`. The 
 
 ## Client
 
-The monitor is the **Running tab of the sidebar**. There is no header icon, drawer, full view or list/graph switch any
-more (all removed, with the Settings tab before them).
+The monitor is the **Running view of the sidebar**, switched on by the monitor icon in the sidebar header (the sidebar has no
+tab strip any more). There is no drawer, full view or list/graph switch any more (all removed, with the Settings tab
+before them).
 
 - **Left: the tree** (`running/buildRunningTree.ts` pure model, `RunningTreeScope` provider, `RunningTreeRows`,
   `RunningTerminalRows`). It extends the existing `SidebarProjectList`: Project → Session → **Main agent** → its
@@ -221,7 +222,7 @@ more (all removed, with the Settings tab before them).
   single-session graph (filling the pane) with that box ringed (`data-node-focused`, `aria-pressed`) and its numbers in the
   rail (the machine card is replaced by them). **No click on a node opens a chat**: a session row or box only focuses the session (`toggleSession` with no chat id;
   `useRunningSessionClick` looks the session up in the snapshot, since a terminal session the app has a chat for is keyed by
-  its terminal id). The chat is reached from the Projects tab or from the Activity's "view in chat". With a chat already open
+  its terminal id). The chat is reached from the conversation list or from the Activity's "view in chat". With a chat already open
   on the route, a focus covers it with the graph and releasing the focus shows the chat again.
   The overview is a tidy column and nothing else: header summary line, KPI strip (agents, tokens per minute, tokens today:
   no CPU or memory), graph card and the machine card. The screens carry **no explanatory or how-to text** (no legend, graph hint, token or limits note, derived-note): only titles,
@@ -236,8 +237,9 @@ more (all removed, with the Settings tab before them).
   the session's whole-tree `usage` plus the by-agent token bars (`usage/TokenBars`, `agentTokenShares`); a sub-agent its own
   state, elapsed, tokens and tool calls; a process group its count, memory and CPU. With nothing focused no session's CPU,
   memory or tokens are on screen. The detail is a summary: the sub-agent's timeline stays in Activity.
-- **Chips on the boxes** (`graph/NodeStat`): a session box shows elapsed and its tree's CPU / memory, the main agent elapsed,
-  context size and its last tool, a sub-agent elapsed, tokens and tool calls, a process group count, memory and CPU. Each chip
+- **Chips on the boxes** (`graph/NodeStat`): the main box (the session and its main agent in one box: the chat's title, no
+  "Main agent" label; a profile's main agent shows its name when no tool runs) shows elapsed, context size, the tree's CPU /
+  memory and the last tool, a sub-agent elapsed, tokens and tool calls, a process group count, memory and CPU. Each chip
   is `role="img"` with an `aria-label` / `title` (no visible words); a value that is not known yet (no second CPU sample,
   no `usage`) has **no chip**, never a zero or a dash.
 - **Layout by the pane's own width** (`hooks/useElementWidth`, `widthTier`): the sidebar takes a variable share of the
@@ -283,8 +285,8 @@ more (all removed, with the Settings tab before them).
   sidebar is mounted in two places (desktop column, phone drawer), so crossing the phone breakpoint unmounts one and mounts the
   other; the provider keeps `runningActive` (the sidebar sets it from its tab and does not clear it on unmount) and the new
   sidebar opens on the Running tab (`initialSearchMode`), so a resize keeps the monitor and its focus instead of dropping to
-  the Projects tab. Clicking a project row in the
-  Running tab does not navigate, and starting a new session there switches back to the Projects tab so the new chat is not
+  the conversation list. Clicking a project row in the
+  Running tab does not navigate, and starting a new session there switches back to the conversation list so the new chat is not
   hidden behind the overview.
 - **One poll**: the provider owns the only `useAgentMonitor(runningActive && pageVisible)`; the tree and the pane read
   the same snapshot. Without a provider (tests of other components) both contexts are inert.
@@ -301,7 +303,7 @@ more (all removed, with the Settings tab before them).
   `React.lazy` + `Suspense`, a quiet placeholder of the graph's size meanwhile) so it is not in the first bundle; its
   stylesheet and `graph/monitorFlow.css` load with it. An empty snapshot draws no graph and never loads the library.
   - **Shape**: `layoutMonitorTree` stays the pure left-to-right layout, **one tree per session** (no server box): the
-    session is the root, then its orchestrator, then the leaves in one column: agents, the "+N finished" fold, and one
+    session and its main agent are one root box (id `orch:<sid>`), then the leaves in one column: agents, the "+N finished" fold, and one
     **process leaf** per child process group (grey, dashed, chip glyph, `×count`, memory, CPU; reads `running` while the
     session works, else `done`). Caps: 36 agents overall, at most 5 process groups per session and 30 overall; what is
     left out is counted in a short line under the graph. It supplies only the INITIAL position and the fixed size of each
@@ -317,9 +319,9 @@ more (all removed, with the Settings tab before them).
     left the picture **forgets** its position. The view is fitted only on first render and when the **set of shown
     sessions** changes (the flow is keyed by the sorted session ids, so a reorder alone is not a change); a tick never
     re-fits and never touches pan or zoom. `useDragClickGuard` makes a drag not count as a click.
-  - **Boxes**: custom node types (`session`, `orchestrator`, `agent`, `folded`, `process`; `nodeTypes` / `edgeTypes` are
+  - **Boxes**: custom node types (`orchestrator`, `agent`, `folded`, `process`; `nodeTypes` / `edgeTypes` are
     module-level constants). Each is a button (`aria-pressed`, `aria-label`, Tab, Enter/Space) that reports a click as
-    before: every box (the session box too) focuses the same row in the tree and shows its numbers, a second click releases; the
+    before: every box focuses the same row in the tree (a session focus rings the main box too) and shows its numbers, a second click releases; the
     focused box gets a ring (`FocusRing`, `data-focus-ring`). The timers, clock and focus reach the boxes through
     `monitorFlowEnv` (a context), not through node data.
   - **Edges**: width ~ log(tokens/s) (`edgeThickness`; a process edge is thin); coloured by the child's state while it
@@ -337,7 +339,7 @@ more (all removed, with the Settings tab before them).
 - **Kill button** (`graph/KillButton`, `KillFlowContext`, `killability.ts`, `KillMessage`). Drawn only on the **focused** box, so
   only in the single-session graph (the overview focuses nothing), and only when `killAction(node)` says the box can be killed:
   the main agent, a working sub-agent (not of a `terminal:` session) and a **named** process group of a working session. Never on
-  a session box, the "+N finished" fold or the "other processes" group. It is a **sibling** of the box's own `role="button"`
+  the "+N finished" fold or the "other processes" group. It is a **sibling** of the box's own `role="button"`
   (never nested), `nodrag nopan`, and stops click / pointer / key events so pressing it neither selects nor drags the box; on a
   coarse pointer it is 44 px. Two steps: the first press arms it for 3 s ("Stop agent?", "Kill whole session?", "Kill 3 node
   processes?"), the second sends. A sub-agent sends `mode: 'stop'`; if its node still works 5 s **after the press** the button
@@ -379,7 +381,7 @@ more (all removed, with the Settings tab before them).
 - **The aggregator is memory only.** A server restart empties it until the next run event; a run already in progress
   is not reconstructed.
 - **Session `usage` can be missing.** No pid or no sample (nobody watching yet, a terminal session whose pid is unknown): the
-  session box has no CPU or memory chip and the detail shows a dash, which is not the same as 0. (`kpi.cpuSeries` /
+  main box has no CPU or memory chip and the detail shows a dash, which is not the same as 0. (`kpi.cpuSeries` /
   `kpi.rssSeries`, are still the server process's series; no card draws them now, the machine card shows the current
   values of the whole host.) A server that predates `resources.machine` sends none: the client must not read it then.
 - **No roll-up by project or model.** The old usage panel's by-project and by-model bars are gone with it; only the by-agent

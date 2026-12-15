@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
@@ -28,6 +28,9 @@ type SettingsProps = {
   onClose: () => void;
   projects?: AgentSettingsProject[];
   initialTab?: string;
+  /** The workspace list and the archive, drawn by the sidebar module (they work on its state); a tab without its content shows nothing. */
+  workspacesTab?: ReactNode;
+  archiveTab?: ReactNode;
 };
 
 type DesktopNotificationsState = {
@@ -39,7 +42,7 @@ type DesktopNotificationsState = {
 };
 
 /** Exported as the settings module's public entry point and rendered by the sidebar module as its settings dialog. */
-function Settings({ isOpen, onClose, projects = [], initialTab = 'agents' }: SettingsProps) {
+function Settings({ isOpen, onClose, projects = [], initialTab = 'agents', workspacesTab = null, archiveTab = null }: SettingsProps) {
   const { t } = useTranslation('settings');
   const desktopNotificationsBridge = useMemo(() => (
     typeof window === 'undefined'
@@ -235,6 +238,10 @@ function Settings({ isOpen, onClose, projects = [], initialTab = 'agents' }: Set
                   onCodeEditorFontSizeChange={(value) => updateCodeEditorSetting('fontSize', value)}
                 />
               )}
+
+              {activeTab === 'workspaces' && workspacesTab}
+
+              {activeTab === 'archive' && archiveTab}
 
               {activeTab === 'git' && <GitSettingsTab />}
 

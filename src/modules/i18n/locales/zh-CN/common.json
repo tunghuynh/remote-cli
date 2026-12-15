@@ -275,5 +275,26 @@
     "loadError": "无法加载主机列表。列表加载后，所选主机的标签页将恢复。",
     "retry": "重试",
     "openLocal": "打开 Local"
+  },
+  "splitPanes": {
+    "layoutLabel": "聊天布局",
+    "presets": {
+      "single": "单个聊天",
+      "cols2": "两列",
+      "cols3": "三列",
+      "grid2x2": "2 × 2 网格"
+    },
+    "closePane": "关闭窗格",
+    "sessionNotFound": "未找到会话",
+    "loadingSession": "正在加载会话…",
+    "emptyPane": "此窗格中没有聊天",
+    "newChat": "新聊天",
+    "needsApproval": "等待批准",
+    "running": "运行中",
+    "resizeColumns": "调整列宽",
+    "newChatIn": "新聊天位于",
+    "chooseProject": "项目",
+    "startNewChat": "开始新聊天",
+    "paneSwitcher": "已打开的聊天"
   }
 }

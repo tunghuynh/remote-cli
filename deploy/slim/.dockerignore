@@ -1,6 +1,0 @@
-# Everything the Dockerfile COPYs (hostexec, PATH-matrix-check.sh) must stay in the context: do not add *.sh here.
-tests
-deploy-container.sh
-build-image.sh
-install-deploy.sh
-*.md

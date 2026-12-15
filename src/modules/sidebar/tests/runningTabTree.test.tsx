@@ -259,7 +259,7 @@ describe('focus: main agent, sub-agent and process rows', () => {
     expect(screen.getByTestId('running-pane-title').textContent).toBe('Graph: Review Alpha');
     // The single-session graph: only this session's tree, the focused box ringed and pressed.
     await findGraphNode(nodeId);
-    expect(document.querySelectorAll('[data-node-kind="session"]')).toHaveLength(1);
+    expect(document.querySelectorAll('[data-node-kind="orchestrator"]')).toHaveLength(1);
     expect(graphNode(nodeId)?.getAttribute('aria-pressed')).toBe('true');
     expect(graphNode(nodeId)?.querySelector('[data-focus-ring]')).not.toBeNull();
     expect(document.querySelectorAll('[data-focus-ring]')).toHaveLength(1);
@@ -311,8 +311,8 @@ describe('focus: the session row', () => {
     await waitFor(() => expect(pane().dataset.pane).toBe('graph'));
     expect(where()).toBe('/');
     expect(screen.getByTestId('running-pane-title').textContent).toBe('Graph: Review Alpha');
-    await findGraphNode('session:s1');
-    expect(graphNode('session:s1')?.getAttribute('aria-pressed')).toBe('true');
+    await findGraphNode('orch:s1');
+    expect(graphNode('orch:s1')?.getAttribute('aria-pressed')).toBe('true');
 
     fireEvent.click(screen.getByRole('link', { name: /Session s1/ }));
     await waitFor(() => expect(pane().dataset.pane).toBe('overview'));
@@ -335,8 +335,8 @@ describe('focus: the session row', () => {
     await waitFor(() => expect(pane().dataset.pane).toBe('graph'));
 
     fireEvent.click(screen.getByRole('link', { name: /Session s1/ }));
-    await findGraphNode('session:s1');
-    await waitFor(() => expect(graphNode('session:s1')?.getAttribute('aria-pressed')).toBe('true'));
+    await findGraphNode('orch:s1');
+    await waitFor(() => expect(graphNode('orch:s1')?.getAttribute('aria-pressed')).toBe('true'));
     expect(tree().getByRole('button', { name: /Agent review-code--alpha/ }).getAttribute('aria-pressed')).toBe('false');
     expect(where()).toBe('/');
   });
@@ -399,12 +399,12 @@ describe('the graph clicks back into the tree', () => {
     fireEvent.keyDown(await findGraphNode('proc:s1:node'), { key: 'Enter' });
     await waitFor(() => expect(tree().getByRole('button', { name: /Processes node/ }).getAttribute('aria-pressed')).toBe('true'));
 
-    fireEvent.click(await findGraphNode('session:s1'));
-    await waitFor(() => expect(graphNode('session:s1')?.getAttribute('aria-pressed')).toBe('true'));
+    fireEvent.click(await findGraphNode('orch:s1'));
+    await waitFor(() => expect(graphNode('orch:s1')?.getAttribute('aria-pressed')).toBe('true'));
     expect(where()).toBe('/');
     expect(pane().dataset.pane).toBe('graph');
 
-    fireEvent.click(await findGraphNode('session:s1'));
+    fireEvent.click(await findGraphNode('orch:s1'));
     await waitFor(() => expect(pane().dataset.pane).toBe('overview'));
   });
 
@@ -464,8 +464,8 @@ describe('terminal sessions', () => {
     expect(where()).toBe('/');
     expect(screen.getByTestId('running-pane-title').textContent).toBe('Graph: term-1');
     expect(tree().getByRole('button', { name: 'Session term-1 (Working): show it' }).getAttribute('aria-pressed')).toBe('true');
-    await findGraphNode('session:term-1');
-    expect(graphNode('session:term-1')?.getAttribute('aria-pressed')).toBe('true');
+    await findGraphNode('orch:term-1');
+    expect(graphNode('orch:term-1')?.getAttribute('aria-pressed')).toBe('true');
     // The terminal badge says where it comes from; there is no explanatory note about how it is read.
     expect(screen.queryByTestId('monitor-derived-note')).toBeNull();
 

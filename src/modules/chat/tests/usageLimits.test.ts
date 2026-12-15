@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 
 import { test } from 'vitest';
 
-import { buildUsageLimits, describeUsageAge, formatResetsIn, mostConstrainedLimit, toneOf } from '@/modules/chat/modals/usageLimits';
+import { buildUsageLimits, composerLimit, describeUsageAge, formatResetsIn, mostConstrainedLimit, toneOf } from '@/modules/chat/modals/usageLimits';
 
 const NOW = 1_000_000_000_000;
 
@@ -32,7 +32,7 @@ test('bars are ordered 5-hour, weekly, rest, and carry percent, reset and tone',
   }, NOW);
 
   assert.deepEqual(limits.map((limit) => limit.type), ['five_hour', 'seven_day', 'seven_day_opus']);
-  assert.deepEqual(limits[0], { type: 'five_hour', label: '5-hour limit', fraction: 0.04, percentText: '4%', detail: 'resets in 1h 0m', tone: 'normal' });
+  assert.deepEqual(limits[0], { type: 'five_hour', label: '5-hour limit', fraction: 0.04, percentText: '4%', detail: 'resets in 1h 0m', tone: 'normal', reached: false });
   assert.equal(limits[1].tone, 'warning');
   assert.equal(limits[2].detail, 'limit reached');
 });
@@ -50,6 +50,17 @@ test('the most constrained window is the fullest, and a reached limit without a 
   const reached = buildUsageLimits({ observedAt: NOW, windows: [{ type: 'five_hour', status: 'rejected' }, { type: 'seven_day', utilization: 0.6, status: 'allowed' }] }, NOW);
   assert.equal(mostConstrainedLimit(reached)?.type, 'five_hour');
   assert.equal(mostConstrainedLimit([]), null);
+});
+
+test('the input bar follows the five-hour window unless another window is reached', () => {
+  const both = buildUsageLimits({ observedAt: NOW, windows: [{ type: 'five_hour', utilization: 0.2, status: 'allowed' }, { type: 'seven_day', utilization: 0.8, status: 'allowed' }] }, NOW);
+  assert.equal(composerLimit(both)?.type, 'five_hour');
+
+  const weekReached = buildUsageLimits({ observedAt: NOW, windows: [{ type: 'five_hour', utilization: 0.2, status: 'allowed' }, { type: 'seven_day', utilization: 1, status: 'rejected' }] }, NOW);
+  assert.equal(composerLimit(weekReached)?.type, 'seven_day');
+
+  const weekOnly = buildUsageLimits({ observedAt: NOW, windows: [{ type: 'seven_day', utilization: 0.4, status: 'allowed' }] }, NOW);
+  assert.equal(composerLimit(weekOnly)?.type, 'seven_day');
 });
 
 test('no report means no bars, and the age reads as minutes', () => {
