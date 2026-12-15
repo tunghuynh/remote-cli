@@ -883,8 +883,9 @@ export function createBackgroundWorkTracker() {
    * counted by the busy checks (`list({ includePresumedOver: true })`) and still outstanding for holding and stopping
    * the process: if the guess is wrong, the command keeps running and only the screen is off. A backgrounded Bash a
    * subagent or workflow started is never a candidate (no own call to read), so its stale state is not fixed here.
+   * Keyed by task id, valued by when it was presumed over, so a wrong guess can be taken back for a while after.
    */
-  const presumedOver = new Map<string, Set<string>>();
+  const presumedOver = new Map<string, Map<string, number>>();
 
   const remove = (sessionKey: string, taskId: string) => {
     const tasks = sessions.get(sessionKey);
@@ -993,14 +994,32 @@ export function createBackgroundWorkTracker() {
     },
 
     /** Hides a task the process table says is over; see `presumedOver`. */
-    markPresumedOver(sessionKey: string, taskId: string) {
+    markPresumedOver(sessionKey: string, taskId: string, now: number = Date.now()) {
       if (!sessions.get(sessionKey)?.has(taskId)) return;
       let over = presumedOver.get(sessionKey);
       if (!over) {
-        over = new Set<string>();
+        over = new Map<string, number>();
         presumedOver.set(sessionKey, over);
       }
-      over.add(taskId);
+      over.set(taskId, now);
+    },
+
+    /** Shows a hidden task again: the process table says it is running after all. */
+    unmarkPresumedOver(sessionKey: string, taskId: string) {
+      const over = presumedOver.get(sessionKey);
+      if (!over?.delete(taskId)) return;
+      if (over.size === 0) presumedOver.delete(sessionKey);
+    },
+
+    /** Tasks presumed over less than `windowMs` ago: still checked in case the guess was wrong. Older ones are final. */
+    presumedOverToRecheck(now: number, windowMs: number): Array<{ sessionId: string; taskId: string }> {
+      const recheck: Array<{ sessionId: string; taskId: string }> = [];
+      for (const [sessionId, over] of presumedOver) {
+        for (const [taskId, markedAt] of over) {
+          if (now - markedAt < windowMs) recheck.push({ sessionId, taskId });
+        }
+      }
+      return recheck;
     },
 
     hasOutstanding(sessionKey: string) {
@@ -1031,6 +1050,45 @@ export function createBackgroundWorkTracker() {
       })).filter((entry) => entry.tasks.length > 0);
     }
   };
+}
+
+/**
+ * How long a task presumed over is still checked again. Its output file held again in that time means the guess was
+ * wrong and the task shows again; after it the guess is final and the task is no longer checked.
+ */
+export const PRESUMED_OVER_RECHECK_MS = 5 * 60_000;
+
+/** True when a check of the process table could change anything. */
+export function needsShellTaskReconcile(
+  tracker: ReturnType<typeof createBackgroundWorkTracker>,
+  now: number,
+  recheckMs: number = PRESUMED_OVER_RECHECK_MS,
+): boolean {
+  return tracker.shellCandidates().length > 0 || tracker.presumedOverToRecheck(now, recheckMs).length > 0;
+}
+
+/**
+ * Applies one reading of the process table: shows again any recently hidden task whose output file is held again,
+ * then hides the backgrounded commands the reaper finds over. Returns the sessions whose list changed.
+ */
+export function reconcileShellTasks(
+  tracker: ReturnType<typeof createBackgroundWorkTracker>,
+  reaper: ReturnType<typeof createShellTaskReaper>,
+  openTaskIds: ReadonlySet<string>,
+  now: number,
+  recheckMs: number = PRESUMED_OVER_RECHECK_MS,
+): string[] {
+  const changed = new Set<string>();
+  for (const { sessionId, taskId } of tracker.presumedOverToRecheck(now, recheckMs)) {
+    if (!openTaskIds.has(taskId)) continue;
+    tracker.unmarkPresumedOver(sessionId, taskId);
+    changed.add(sessionId);
+  }
+  for (const { sessionId, taskId } of reaper.review(tracker.shellCandidates(), openTaskIds, now)) {
+    tracker.markPresumedOver(sessionId, taskId, now);
+    changed.add(sessionId);
+  }
+  return Array.from(changed);
 }
 
 /**
@@ -1752,21 +1810,20 @@ let reconciling = false;
  * Checks backgrounded commands against the processes that really run. A task only leaves the tracker on an event from
  * the CLI, and an event that never arrives used to leave a finished command showing as running for as long as the CLI
  * lived. A backgrounded `Bash` whose output file no process holds any more, twice in a row, is presumed over and drops
- * out of the list. Triggered by reads of the list (the running-sessions poll and the idle checks), at most every
+ * out of the list; for `PRESUMED_OVER_RECHECK_MS` after, it comes back if its file is held again. Triggered by reads of the list (the running-sessions poll and the idle checks), at most every
  * `RECONCILE_INTERVAL_MS`, and run in the background: the read it follows is answered at once, the next one sees it.
  */
 function scheduleBackgroundWorkReconcile() {
   const now = Date.now();
   if (reconciling || now - lastReconcileAt < RECONCILE_INTERVAL_MS) return;
-  if (backgroundWork.shellCandidates().length === 0) return;
+  if (!needsShellTaskReconcile(backgroundWork, now)) return;
   reconciling = true;
   lastReconcileAt = now;
   void readOpenTaskOutputIds()
     .then((openTaskIds) => {
-      // Unreadable process table: nothing can be judged, so nothing is hidden.
+      // Unreadable process table: nothing can be judged, so nothing changes.
       if (!openTaskIds) return;
-      for (const { sessionId, taskId } of shellTaskReaper.review(backgroundWork.shellCandidates(), openTaskIds, Date.now())) {
-        backgroundWork.markPresumedOver(sessionId, taskId);
+      for (const sessionId of reconcileShellTasks(backgroundWork, shellTaskReaper, openTaskIds, Date.now())) {
         sessionHistoryCache.invalidate(sessionId);
       }
     })

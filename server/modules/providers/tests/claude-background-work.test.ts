@@ -4,6 +4,8 @@ import test from 'node:test';
 import {
   createBackgroundWorkTracker,
   createShellTaskReaper,
+  needsShellTaskReconcile,
+  reconcileShellTasks,
   startsBackgroundWork,
 } from '@/modules/providers/list/claude/claude-runtime.provider.js';
 
@@ -319,4 +321,46 @@ test('a backgrounded command is presumed over only after two misses, confirmMs a
   flicker.review([task('cmd', 0)], new Set(['cmd']), 105_000);
   assert.deepEqual(flicker.review([task('cmd', 0)], new Set(), 111_000), []);
   assert.deepEqual(flicker.review([task('cmd', 0)], new Set(), 121_000), [{ sessionId: 's1', taskId: 'cmd' }]);
+});
+
+// One reading of the process table, end to end: tracker, reaper and the short window in which a guess can be undone.
+const trackedCommand = (taskId: string) => {
+  const tracker = createBackgroundWorkTracker();
+  tracker.apply('s1', ownCall(`toolu_${taskId}`, 'Bash'));
+  tracker.apply('s1', started(taskId, { task_type: 'local_bash' }));
+  return tracker;
+};
+const visible = (tracker: ReturnType<typeof createBackgroundWorkTracker>) =>
+  tracker.list().flatMap((entry) => entry.tasks.map((task) => task.taskId));
+
+test('a command whose output file nobody holds is hidden after two readings', () => {
+  const tracker = trackedCommand('cmd');
+  const reaper = createShellTaskReaper({ graceMs: 0, confirmMs: 10_000 });
+  const t0 = Date.now() + 60_000;
+  assert.deepEqual(reconcileShellTasks(tracker, reaper, new Set(), t0), []);
+  assert.deepEqual(reconcileShellTasks(tracker, reaper, new Set(), t0 + 10_000), ['s1']);
+  assert.deepEqual(visible(tracker), []);
+});
+
+test('a hidden command shows again when its output file is held again within the recheck window', () => {
+  const tracker = trackedCommand('cmd');
+  const reaper = createShellTaskReaper({ graceMs: 0, confirmMs: 10_000 });
+  const t0 = Date.now() + 60_000;
+  tracker.markPresumedOver('s1', 'cmd', t0);
+  assert.equal(needsShellTaskReconcile(tracker, t0 + 60_000, 300_000), true);
+  assert.deepEqual(reconcileShellTasks(tracker, reaper, new Set(['cmd']), t0 + 60_000, 300_000), ['s1']);
+  assert.deepEqual(visible(tracker), ['cmd']);
+  assert.deepEqual(tracker.shellCandidates().map(({ task }) => task.taskId), ['cmd']);
+});
+
+test('after the recheck window a hidden command stays hidden and is no longer checked', () => {
+  const tracker = trackedCommand('cmd');
+  const reaper = createShellTaskReaper({ graceMs: 0, confirmMs: 10_000 });
+  const t0 = Date.now() + 60_000;
+  tracker.markPresumedOver('s1', 'cmd', t0);
+  assert.equal(needsShellTaskReconcile(tracker, t0 + 300_000, 300_000), false);
+  assert.deepEqual(reconcileShellTasks(tracker, reaper, new Set(['cmd']), t0 + 300_000, 300_000), []);
+  assert.deepEqual(visible(tracker), []);
+  // Still outstanding: the CLI's own word can settle it at any time.
+  assert.equal(tracker.has('s1', 'cmd'), true);
 });
