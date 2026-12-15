@@ -810,10 +810,16 @@ const SHELL_TASK_CONFIRM_MS = 10_000;
  * open. A task must be missed twice, `confirmMs` apart, after its grace period: one table read can miss a command
  * whose shell just handed its output to a child.
  *
+ * Only a task once seen holding its output file is judged at all. The check rests on how the CLI runs a backgrounded
+ * command (its shell writes to `tasks/<id>.output` through fd 1/2); if a CLI release changes that, no task is ever seen
+ * held, nothing is hidden, and the list simply falls back to the CLI's own events. A command that ends before any
+ * check sees it is left to those events too.
+ *
  * Exported for the providers module's tests; the runtime keeps one instance.
  */
 export function createShellTaskReaper({ graceMs = SHELL_TASK_GRACE_MS, confirmMs = SHELL_TASK_CONFIRM_MS } = {}) {
   const firstMissAt = new Map<string, number>();
+  const seenHeld = new Set<string>();
   return {
     review(
       candidates: Array<{ sessionId: string; task: BackgroundTaskSummary }>,
@@ -824,7 +830,8 @@ export function createShellTaskReaper({ graceMs = SHELL_TASK_GRACE_MS, confirmMs
       const seen = new Set<string>();
       for (const { sessionId, task } of candidates) {
         seen.add(task.taskId);
-        if (now - task.startedAt < graceMs || openTaskIds.has(task.taskId)) {
+        if (openTaskIds.has(task.taskId)) seenHeld.add(task.taskId);
+        if (now - task.startedAt < graceMs || openTaskIds.has(task.taskId) || !seenHeld.has(task.taskId)) {
           firstMissAt.delete(task.taskId);
           continue;
         }
@@ -838,6 +845,9 @@ export function createShellTaskReaper({ graceMs = SHELL_TASK_GRACE_MS, confirmMs
       }
       for (const taskId of firstMissAt.keys()) {
         if (!seen.has(taskId)) firstMissAt.delete(taskId);
+      }
+      for (const taskId of seenHeld) {
+        if (!seen.has(taskId)) seenHeld.delete(taskId);
       }
       return over;
     },
@@ -1067,9 +1077,12 @@ export function needsShellTaskReconcile(
   return tracker.shellCandidates().length > 0 || tracker.presumedOverToRecheck(now, recheckMs).length > 0;
 }
 
+/** One task a reading of the process table hid (`over`) or showed again. */
+export type ShellTaskChange = { sessionId: string; task: BackgroundTaskSummary; over: boolean };
+
 /**
  * Applies one reading of the process table: shows again any recently hidden task whose output file is held again,
- * then hides the backgrounded commands the reaper finds over. Returns the sessions whose list changed.
+ * then hides the backgrounded commands the reaper finds over. Returns what changed, for the open chat to be told.
  */
 export function reconcileShellTasks(
   tracker: ReturnType<typeof createBackgroundWorkTracker>,
@@ -1077,18 +1090,23 @@ export function reconcileShellTasks(
   openTaskIds: ReadonlySet<string>,
   now: number,
   recheckMs: number = PRESUMED_OVER_RECHECK_MS,
-): string[] {
-  const changed = new Set<string>();
+): ShellTaskChange[] {
+  const changes: ShellTaskChange[] = [];
+  const taskOf = (sessionId: string, taskId: string) =>
+    tracker.outstanding(sessionId).find((task) => task.taskId === taskId);
   for (const { sessionId, taskId } of tracker.presumedOverToRecheck(now, recheckMs)) {
-    if (!openTaskIds.has(taskId)) continue;
+    const task = taskOf(sessionId, taskId);
+    if (!task || !openTaskIds.has(taskId)) continue;
     tracker.unmarkPresumedOver(sessionId, taskId);
-    changed.add(sessionId);
+    changes.push({ sessionId, task, over: false });
   }
   for (const { sessionId, taskId } of reaper.review(tracker.shellCandidates(), openTaskIds, now)) {
+    const task = taskOf(sessionId, taskId);
+    if (!task) continue;
     tracker.markPresumedOver(sessionId, taskId, now);
-    changed.add(sessionId);
+    changes.push({ sessionId, task, over: true });
   }
-  return Array.from(changed);
+  return changes;
 }
 
 /**
@@ -1807,6 +1825,30 @@ let lastReconcileAt = 0;
 let reconciling = false;
 
 /**
+ * Tells the session's open chat what the process table decided, through the same `task_status` event the CLI's own
+ * would have been: the history has no status of its own for a backgrounded command, so a chat page already open only
+ * learns of it from the live stream. A command presumed over reads `stopped`; one shown again reads running.
+ */
+function announceShellTaskChange({ sessionId, task, over }: ShellTaskChange) {
+  const writer = getSession(sessionId)?.writer;
+  if (!writer) return;
+  try {
+    writer.send(createNormalizedMessage({
+      kind: 'task_status',
+      event: over ? 'updated' : 'progress',
+      ...(over ? { status: 'stopped' } : {}),
+      taskId: task.taskId,
+      toolUseId: task.toolUseId,
+      taskType: task.taskType,
+      sessionId,
+      provider: 'claude',
+    }));
+  } catch (error) {
+    console.warn('[Claude] Could not tell the chat about a background command:', error);
+  }
+}
+
+/**
  * Checks backgrounded commands against the processes that really run. A task only leaves the tracker on an event from
  * the CLI, and an event that never arrives used to leave a finished command showing as running for as long as the CLI
  * lived. A backgrounded `Bash` whose output file no process holds any more, twice in a row, is presumed over and drops
@@ -1823,8 +1865,8 @@ function scheduleBackgroundWorkReconcile() {
     .then((openTaskIds) => {
       // Unreadable process table: nothing can be judged, so nothing changes.
       if (!openTaskIds) return;
-      for (const sessionId of reconcileShellTasks(backgroundWork, shellTaskReaper, openTaskIds, Date.now())) {
-        sessionHistoryCache.invalidate(sessionId);
+      for (const change of reconcileShellTasks(backgroundWork, shellTaskReaper, openTaskIds, Date.now())) {
+        announceShellTaskChange(change);
       }
     })
     .catch((error: unknown) => {

@@ -311,16 +311,30 @@ test('a backgrounded command is presumed over only after two misses, confirmMs a
   const candidates = [task('gone', 0), task('alive', 0), task('young', 98_000)];
   const open = new Set(['alive']);
 
+  assert.deepEqual(reaper.review(candidates, new Set(['gone', 'alive', 'young']), 90_000), [], 'all seen held once');
   assert.deepEqual(reaper.review(candidates, open, 100_000), [], 'a first miss only starts the clock');
   assert.deepEqual(reaper.review(candidates, open, 105_000), [], 'too soon after the first miss');
   assert.deepEqual(reaper.review(candidates, open, 110_000), [{ sessionId: 's1', taskId: 'gone' }]);
 
   // Seen again in between: the clock starts over.
   const flicker = createShellTaskReaper({ graceMs: 5_000, confirmMs: 10_000 });
+  flicker.review([task('cmd', 0)], new Set(['cmd']), 90_000);
   flicker.review([task('cmd', 0)], new Set(), 100_000);
   flicker.review([task('cmd', 0)], new Set(['cmd']), 105_000);
   assert.deepEqual(flicker.review([task('cmd', 0)], new Set(), 111_000), []);
   assert.deepEqual(flicker.review([task('cmd', 0)], new Set(), 121_000), [{ sessionId: 's1', taskId: 'cmd' }]);
+});
+
+test('a command never seen holding its output file is never presumed over', () => {
+  // How the CLI runs a backgrounded command could change; then no file is ever held and nothing may be hidden.
+  const reaper = createShellTaskReaper({ graceMs: 0, confirmMs: 10_000 });
+  const candidates = [{
+    sessionId: 's1',
+    task: { taskId: 'cmd', toolUseId: 'toolu_cmd', taskType: 'local_bash', description: 'cmd', startedAt: 0 },
+  }];
+  for (let now = 100_000; now <= 200_000; now += 10_000) {
+    assert.deepEqual(reaper.review(candidates, new Set(), now), []);
+  }
 });
 
 // One reading of the process table, end to end: tracker, reaper and the short window in which a guess can be undone.
@@ -330,6 +344,8 @@ const trackedCommand = (taskId: string) => {
   tracker.apply('s1', started(taskId, { task_type: 'local_bash' }));
   return tracker;
 };
+const changed = (changes: Array<{ task: { taskId: string }; over: boolean }>) =>
+  changes.map(({ task, over }) => [task.taskId, over]);
 const visible = (tracker: ReturnType<typeof createBackgroundWorkTracker>) =>
   tracker.list().flatMap((entry) => entry.tasks.map((task) => task.taskId));
 
@@ -337,8 +353,9 @@ test('a command whose output file nobody holds is hidden after two readings', ()
   const tracker = trackedCommand('cmd');
   const reaper = createShellTaskReaper({ graceMs: 0, confirmMs: 10_000 });
   const t0 = Date.now() + 60_000;
+  assert.deepEqual(reconcileShellTasks(tracker, reaper, new Set(['cmd']), t0 - 10_000), []);
   assert.deepEqual(reconcileShellTasks(tracker, reaper, new Set(), t0), []);
-  assert.deepEqual(reconcileShellTasks(tracker, reaper, new Set(), t0 + 10_000), ['s1']);
+  assert.deepEqual(changed(reconcileShellTasks(tracker, reaper, new Set(), t0 + 10_000)), [['cmd', true]]);
   assert.deepEqual(visible(tracker), []);
 });
 
@@ -348,7 +365,7 @@ test('a hidden command shows again when its output file is held again within the
   const t0 = Date.now() + 60_000;
   tracker.markPresumedOver('s1', 'cmd', t0);
   assert.equal(needsShellTaskReconcile(tracker, t0 + 60_000, 300_000), true);
-  assert.deepEqual(reconcileShellTasks(tracker, reaper, new Set(['cmd']), t0 + 60_000, 300_000), ['s1']);
+  assert.deepEqual(changed(reconcileShellTasks(tracker, reaper, new Set(['cmd']), t0 + 60_000, 300_000)), [['cmd', false]]);
   assert.deepEqual(visible(tracker), ['cmd']);
   assert.deepEqual(tracker.shellCandidates().map(({ task }) => task.taskId), ['cmd']);
 });
