@@ -9,10 +9,12 @@ import { createMessageHistoryRefreshCoordinator } from '@/modules/chat/utils/mes
 import { createCachedDiffCalculator } from '@/modules/chat/utils/messageTransforms';
 import { normalizedToChatMessages } from '@/modules/chat/hooks/useChatMessages';
 import { findSearchTargetIndex, resolveSearchWindowSize } from '@/modules/chat/utils/searchTargetLocator';
+import { armOpenGuard, settleOpenGuard } from '@/shared/openGuard';
 import { readSelectedProvider } from '@/shared/selectedProvider';
 import type { SearchTarget } from '@/modules/chat/utils/searchTargetLocator';
 
 const INITIAL_VISIBLE_MESSAGES = 100;
+const OPEN_GUARD_FALLBACK_MS = 30_000;
 
 /** Messages kept below a search hit so it lands mid-viewport rather than at the edge. */
 const SEARCH_TARGET_CONTEXT_MESSAGES = 20;
@@ -653,6 +655,41 @@ export function useChatSessionState({
     wasNearTopRef.current = false;
     setIsUserScrolledUp(false);
   }, [selectedProject?.projectId, selectedSession?.id]);
+
+  // While this conversation is being opened it is on record as "not finished
+  // opening" (see `openGuard`). The record is cleared once its transcript is on
+  // screen and the page has painted two frames after that; if the page freezes
+  // before then, the record survives the reload and the conversation is not
+  // reopened by itself. Leaving the conversation, or the pane going inactive,
+  // clears it too.
+  const guardedSessionId = isActive ? selectedSession?.id : undefined;
+  useEffect(() => {
+    // Only while the open is fresh: a pane that merely becomes active again
+    // has already finished opening.
+    if (!guardedSessionId || !pendingInitialScrollRef.current) return undefined;
+    armOpenGuard(guardedSessionId);
+    // A conversation with nothing to show (empty, or its history failed to
+    // load) never reaches the paint check below; a page that is still running
+    // this long after the open is not frozen.
+    const fallback = setTimeout(() => settleOpenGuard(guardedSessionId), OPEN_GUARD_FALLBACK_MS);
+    return () => {
+      clearTimeout(fallback);
+      settleOpenGuard(guardedSessionId);
+    };
+  }, [guardedSessionId]);
+
+  const hasTranscriptToPaint = !isLoadingSessionMessages && chatMessages.length > 0;
+  useEffect(() => {
+    if (!guardedSessionId || !hasTranscriptToPaint) return undefined;
+    let second = 0;
+    const first = requestAnimationFrame(() => {
+      second = requestAnimationFrame(() => settleOpenGuard(guardedSessionId));
+    });
+    return () => {
+      cancelAnimationFrame(first);
+      cancelAnimationFrame(second);
+    };
+  }, [guardedSessionId, hasTranscriptToPaint]);
 
   // Initial scroll to bottom — robust to lazy content reflow.
   // The previous implementation fired one scrollToBottom() at +200ms and

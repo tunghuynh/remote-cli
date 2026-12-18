@@ -175,3 +175,25 @@ export const purgeRemoteTabStorage = (peerId?: string): void => {
   }
   ledger = null;
 };
+
+/**
+ * Removes the named `localStorage` keys of every Remote tab (and only those),
+ * leaving drafts and settings alone. The "reset" escape hatch uses it to drop
+ * the remembered layout of a tab that will not open.
+ */
+export const forgetRemoteTabLocalKeys = (keys: readonly string[]): void => {
+  const wanted = new Set(keys);
+  try {
+    const doomed: string[] = [];
+    for (let index = 0; index < localStorage.length; index += 1) {
+      const fullKey = localStorage.key(index);
+      if (!fullKey?.startsWith(REMOTE_STORAGE_PREFIX)) continue;
+      const [, , area, ...rest] = fullKey.split(':');
+      if (area === 'local' && wanted.has(rest.join(':'))) doomed.push(fullKey);
+    }
+    doomed.forEach((fullKey) => localStorage.removeItem(fullKey));
+  } catch {
+    // Storage unavailable: nothing was kept either.
+  }
+  ledger = null;
+};

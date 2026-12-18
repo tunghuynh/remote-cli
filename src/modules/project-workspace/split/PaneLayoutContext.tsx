@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from 'react';
 
+import { getBootSkippedSessions } from '@/shared/openGuard';
 import {
   paneLayoutReducer,
   type PaneLayoutAction,
@@ -27,6 +28,19 @@ export type PaneLayoutContextValue = {
 
 const SAVE_DEBOUNCE_MS = 300;
 
+/**
+ * The saved layout, minus any conversation whose last open never finished (see
+ * `openGuard`): restoring it would freeze the page again. A pane that held one
+ * keeps its project and becomes a new chat.
+ */
+function loadPaneLayoutForBoot(): PaneLayoutState {
+  let layout = loadPaneLayout();
+  for (const sessionId of getBootSkippedSessions()) {
+    layout = paneLayoutReducer(layout, { type: 'sessionRemoved', sessionId });
+  }
+  return layout;
+}
+
 const PaneLayoutContext = createContext<PaneLayoutContextValue | null>(null);
 
 /**
@@ -34,12 +48,18 @@ const PaneLayoutContext = createContext<PaneLayoutContextValue | null>(null);
  * sidebar and the main region can read it and dispatch to it.
  */
 export function PaneLayoutProvider({ children }: { children: ReactNode }) {
-  const [state, dispatch] = useReducer(paneLayoutReducer, undefined, loadPaneLayout);
+  const [state, dispatch] = useReducer(paneLayoutReducer, undefined, loadPaneLayoutForBoot);
   // Measured by the split chat area; the header and the sidebar read it to hide
   // controls that only make sense with panes side by side.
   const [isCompact, setCompact] = useState(false);
   const loadedStateRef = useRef(state);
   const pendingRef = useRef<PaneLayoutState | null>(null);
+
+  // A layout that lost a conversation to the guard is saved at once, so the
+  // next load does not bring it back.
+  useEffect(() => {
+    if (getBootSkippedSessions().size > 0) savePaneLayout(loadedStateRef.current);
+  }, []);
 
   useEffect(() => {
     // Do not write back the state that was just loaded.
