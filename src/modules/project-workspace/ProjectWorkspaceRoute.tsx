@@ -1,5 +1,5 @@
 import { memo, useCallback, useMemo } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Navigate, useNavigate, useParams } from 'react-router-dom';
 
 import { PaletteOpsProvider } from '@/modules/command-palette';
 import { ProjectsStateProvider } from '@/modules/project-workspace/context/ProjectsStateContext';
@@ -7,6 +7,8 @@ import {
   SessionProtectionProvider,
   useSessionProtectionActions,
 } from '@/shared/context/SessionProtectionContext';
+import OpenGuardNotice from '@/modules/project-workspace/OpenGuardNotice';
+import { getBootSkippedSessions } from '@/shared/openGuard';
 import { useWebSocket } from '@/shared/context/WebSocketContext';
 import { useDeviceSettings } from '@/shared/hooks/useDeviceSettings';
 import { useVisualViewportKeyboardOffset } from '@/modules/project-workspace/hooks/useVisualViewportKeyboardOffset';
@@ -20,10 +22,19 @@ const MemoizedProjectWorkspaceRouteContent = memo(ProjectWorkspaceRouteContent);
 
 /** This module's only public export: rendered by App for the "/" and "/session/:sessionId" routes. */
 export default function ProjectWorkspaceRoute() {
+  const navigate = useNavigate();
+  const { sessionId } = useParams<{ sessionId?: string }>();
+  // A conversation whose last open never finished is not opened from the URL
+  // either; the notice below offers to open it anyway.
+  if (sessionId && getBootSkippedSessions().has(sessionId)) {
+    return <Navigate to="/" replace />;
+  }
+
   return (
     <SessionProtectionProvider>
       <PaletteOpsProvider>
         <PaneLayoutProvider>
+          <OpenGuardNotice onOpen={(id) => navigate(`/session/${encodeURIComponent(id)}`)} />
           <MemoizedProjectWorkspaceRouteContent />
         </PaneLayoutProvider>
       </PaletteOpsProvider>

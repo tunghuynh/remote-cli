@@ -426,5 +426,10 @@
     "chooseProject": "Project",
     "startNewChat": "Start new chat",
     "paneSwitcher": "Open chats"
+  },
+  "openGuard": {
+    "message": "The last attempt to open a conversation did not finish, so it was not reopened.",
+    "openAnyway": "Open {{id}} anyway",
+    "dismiss": "Dismiss"
   }
 }

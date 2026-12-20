@@ -8,6 +8,8 @@ import '@/index.css'
 import 'katex/dist/katex.min.css'
 // Initialize i18n
 import '@/modules/i18n'
+import { startLongTaskLog } from '@/shared/longTaskLog'
+import { applyResetRequest } from '@/safe-boot'
 import { isTargetMode } from '@/shared/transport/target-context'
 
 // The application proper. main.tsx imports this only after the transport
@@ -58,6 +60,14 @@ if ('serviceWorker' in navigator && !isTargetMode()) {
     console.warn('Service worker registration failed:', err);
   });
 }
+
+// `?reset=1` drops what a page that will not open had remembered, before the app
+// reads any of it. Not in a Remote tab: its Controller page does this for it.
+if (!isTargetMode()) {
+  applyResetRequest()
+}
+
+startLongTaskLog()
 
 const rootElement = document.getElementById('root')
 if (!rootElement) {
