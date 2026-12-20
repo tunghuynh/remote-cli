@@ -6,7 +6,7 @@ import { CHAT_MESSAGE_TYPES, SHELL_MESSAGE_TYPES, inspectControllerWsMessage } f
 const text = (value: unknown): Buffer => Buffer.from(typeof value === 'string' ? value : JSON.stringify(value), 'utf8');
 
 test('the allowed message types are exactly the documented ones', () => {
-  assert.deepEqual([...CHAT_MESSAGE_TYPES].sort(), ['chat.abort', 'chat.edit-send', 'chat.permission-response', 'chat.send', 'chat.stop-task', 'chat.subscribe']);
+  assert.deepEqual([...CHAT_MESSAGE_TYPES].sort(), ['chat.abort', 'chat.edit-send', 'chat.inject', 'chat.permission-response', 'chat.send', 'chat.stop-task', 'chat.subscribe']);
   assert.deepEqual([...SHELL_MESSAGE_TYPES].sort(), ['init', 'input', 'resize']);
 });
 

@@ -1374,6 +1374,34 @@ export class ClaudeSessionsProvider implements IProviderSessions {
       return [];
     }
 
+    // A message sent while a turn was running (`chat.inject`) is read by the CLI
+    // mid-turn and stored only as a `queued_command` attachment, never as a user
+    // row. Without this the conversation would lose what the user said. Queued
+    // task notifications and other harness text use the same attachment, but
+    // they are tagged or internal, so only plain typed prompts become bubbles.
+    if (raw.type === 'attachment' && raw.attachment?.type === 'queued_command'
+      && (raw.attachment.commandMode ?? 'prompt') === 'prompt' && typeof raw.attachment.prompt === 'string') {
+      const prompt: string = raw.attachment.prompt;
+      const parsedPrompt = parseFilesInputTag(prompt);
+      if (
+        (parsedPrompt.text || parsedPrompt.attachments.length > 0)
+        && !isInternalContent(parsedPrompt.text)
+        && !parsedPrompt.text.trimStart().startsWith('<')
+      ) {
+        messages.push(createNormalizedMessage({
+          id: baseId,
+          sessionId,
+          timestamp: ts,
+          provider: PROVIDER,
+          kind: 'text',
+          role: 'user',
+          content: parsedPrompt.text,
+          files: parsedPrompt.attachments.length > 0 ? parsedPrompt.attachments : undefined,
+        }));
+      }
+      return messages;
+    }
+
     if (raw.message?.role === 'user' && raw.message?.content && raw.isMeta !== true) {
       if (Array.isArray(raw.message.content)) {
         // Image attachments sent through the SDK are persisted as base64

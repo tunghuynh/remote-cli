@@ -13,6 +13,7 @@ import { useDropzone } from 'react-dropzone';
 import { useTranslation } from 'react-i18next';
 
 import { api, ApiRequestError, readApiErrorMessage } from '@/shared/api';
+import { onInjectResult } from '@/modules/chat/utils/midTurnInject';
 import { PROVIDER_PERMISSION_PREFERENCE_KEYS, QUEUED_DRAFT_RECONCILE_INTERVAL_MS } from '@/shared/constants';
 import { readUserPreference } from '@/shared/userSettings';
 import type { BackgroundSendChoice, BackgroundSendPrompt, CommandModalPayload, CostCommandData, HelpCommandData, MarkSessionProcessing, ModelCommandData, QueuedDraft, SessionActivityMap, StatusCommandData,QueuedSendOptions,ChatAttachment,ChatMessage,PendingPermissionRequest,PermissionMode,SessionEstablishedContext,Project,ProjectSession,LLMProvider,SlashCommand,NewChatScopeRequest } from '@/shared/types';
@@ -47,6 +48,11 @@ type UseChatComposerStateArgs = {
   currentProviderModel: string;
   currentProviderEffort: string;
   isLoading: boolean;
+  /**
+   * Whether the provider can read a message in the turn that is running now. When it can, a message sent while the
+   * agent works goes to that turn (`chat.inject`) instead of waiting in the queue for the final response.
+   */
+  supportsMidTurnInject?: boolean;
   processingSessions?: SessionActivityMap;
   canAbortSession: boolean;
   tokenBudget: Record<string, unknown> | null;
@@ -234,6 +240,7 @@ export function useChatComposerState({
   currentProviderModel,
   currentProviderEffort,
   isLoading,
+  supportsMidTurnInject = false,
   processingSessions,
   canAbortSession,
   tokenBudget,
@@ -874,6 +881,55 @@ export function useChatComposerState({
     [addMessage, recordSentMessage, resetCommandMenuState, setInput, t],
   );
 
+  // Messages sent into a running turn (`chat.inject`) whose answer has not come back. The server accepts the message
+  // (it shows in the conversation) or refuses it because the turn just ended — then it is queued like any other
+  // message sent while the agent works, so it is never lost.
+  const pendingInjectsRef = useRef(new Map<string, { draft: QueuedDraft; sessionKey: string }>());
+
+  // What the composer looks like once its message has gone out.
+  const clearComposerAfterSend = useCallback(() => {
+    setInput('');
+    inputValueRef.current = '';
+    resetCommandMenuState();
+    setAttachedFiles([]);
+    setFileErrors(new Map());
+    setIsTextareaExpanded(false);
+
+    if (textareaRef.current) {
+      textareaRef.current.style.height = 'auto';
+    }
+
+    if (draftScopeRef.current) {
+      writeDraftText(draftScopeRef.current, '');
+    }
+  }, [resetCommandMenuState, setInput]);
+
+  useEffect(() => onInjectResult(({ clientMessageId, accepted }) => {
+    const pending = pendingInjectsRef.current.get(clientMessageId);
+    if (!pending) {
+      return;
+    }
+    pendingInjectsRef.current.delete(clientMessageId);
+
+    if (!accepted) {
+      void queueMessage(pending.draft, pending.sessionKey);
+      return;
+    }
+
+    // Another session may be open by now; its history shows the message when it is next loaded.
+    if (sessionKeyRef.current !== pending.sessionKey) {
+      return;
+    }
+    const sent = pending.draft.uploadedAttachments as ChatAttachment[];
+    addMessage({
+      type: 'user',
+      content: pending.draft.content,
+      images: sent.filter(isImageAttachment),
+      files: sent.filter((attachment) => !isImageAttachment(attachment)),
+      timestamp: new Date(),
+    });
+  }), [addMessage, queueMessage]);
+
   const submitMessage = useCallback(
     async (
       event: FormEvent<HTMLFormElement> | MouseEvent | TouchEvent | KeyboardEvent<HTMLTextAreaElement>,
@@ -924,12 +980,37 @@ export function useChatComposerState({
           return;
         }
 
-        await queueMessage({
+        const queuedDraft: QueuedDraft = {
           content: currentInput,
           attachments: currentAttachments,
           uploadedAttachments,
           options: queuedOptions,
-        }, queuedSessionKey);
+        };
+
+        // The agent can read a message mid-turn, right after the tool calls it is running: send it there rather
+        // than behind the final response. Slash commands and an edit of an earlier message are whole-turn
+        // actions, so they keep the queue.
+        if (
+          supportsMidTurnInject
+          && queuedSessionKey
+          && !editingAnchorId
+          && !currentInput.trimStart().startsWith('/')
+        ) {
+          const clientMessageId = `inject_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+          pendingInjectsRef.current.set(clientMessageId, { draft: queuedDraft, sessionKey: queuedSessionKey });
+          sendMessage({
+            type: 'chat.inject',
+            sessionId: queuedSessionKey,
+            clientMessageId,
+            content: currentInput,
+            options: { attachments: uploadedAttachments },
+          });
+          recordSentMessage(currentInput, queuedSessionKey);
+          clearComposerAfterSend();
+          return;
+        }
+
+        await queueMessage(queuedDraft, queuedSessionKey);
         return;
       }
 
@@ -1127,30 +1208,19 @@ export function useChatComposerState({
       // navigated to. Queued drafts were recorded when they were queued; the
       // consecutive-duplicate check keeps this second call a no-op.
       recordSentMessage(currentInput, targetSessionId);
-      setInput('');
-      inputValueRef.current = '';
-      resetCommandMenuState();
-      setAttachedFiles([]);
-      setFileErrors(new Map());
-      setIsTextareaExpanded(false);
-
-      if (textareaRef.current) {
-        textareaRef.current.style.height = 'auto';
-      }
-
-      if (draftScopeRef.current) {
-        writeDraftText(draftScopeRef.current, '');
-      }
+      clearComposerAfterSend();
     },
     [
       selectedSession,
       askBeforeSendingOverBackgroundWork,
       attachedFiles,
       buildSendOptions,
+      clearComposerAfterSend,
       currentSessionId,
       editingAnchorId,
       executeCommand,
       isLoading,
+      supportsMidTurnInject,
       newChatScope,
       onSessionProcessing,
       onSessionEstablished,

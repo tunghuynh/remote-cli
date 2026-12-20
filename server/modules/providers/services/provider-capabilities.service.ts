@@ -42,6 +42,11 @@ type ProviderCapabilities = {
    * Whether a session's transcript can be branched into an independent one.
    */
   supportsSessionForking: boolean;
+  /**
+   * Whether a message sent while a turn is running can be read in that same
+   * turn (chat.inject) instead of waiting for the final response.
+   */
+  supportsMidTurnInject: boolean;
 };
 
 /**
@@ -67,6 +72,7 @@ const PROVIDER_CAPABILITIES: Record<LLMProvider, ProviderCapabilities> = {
     // `forkSession` copies a transcript prefix into a new session file.
     supportsMessageEditing: true,
     supportsSessionForking: true,
+    supportsMidTurnInject: true,
   },
   cursor: {
     provider: 'cursor',
@@ -81,6 +87,7 @@ const PROVIDER_CAPABILITIES: Record<LLMProvider, ProviderCapabilities> = {
     effortLevels: [],
     supportsMessageEditing: false,
     supportsSessionForking: false,
+    supportsMidTurnInject: false,
   },
   codex: {
     provider: 'codex',
@@ -99,6 +106,7 @@ const PROVIDER_CAPABILITIES: Record<LLMProvider, ProviderCapabilities> = {
     // which is how Codex's own IDE clients do it.
     supportsMessageEditing: true,
     supportsSessionForking: true,
+    supportsMidTurnInject: false,
   },
   opencode: {
     provider: 'opencode',
@@ -120,6 +128,7 @@ const PROVIDER_CAPABILITIES: Record<LLMProvider, ProviderCapabilities> = {
     effortLevels: ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'thinking'],
     supportsMessageEditing: false,
     supportsSessionForking: false,
+    supportsMidTurnInject: false,
   },
 };
 

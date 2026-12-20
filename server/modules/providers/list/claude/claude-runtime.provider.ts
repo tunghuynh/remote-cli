@@ -69,6 +69,12 @@ type ActiveSession = {
   status: 'active' | 'aborted';
   writer: ClaudeRuntimeWriter | null;
   releaseInput: (() => void) | null;
+  /**
+   * Hands extra user messages to the running turn. Returns false once the turn
+   * has completed, was aborted, or its input stream was released, because a
+   * message pushed then is lost (stdin is closed) rather than answered.
+   */
+  injectInput: ((messages: unknown[]) => boolean) | null;
 };
 
 type ToolApprovalDecision = AnyRecord | null;
@@ -430,6 +436,7 @@ async function addSession(
   queryInstance: ClaudeQuery,
   writer: ClaudeRuntimeWriter | null = null,
   releaseInput: (() => void) | null = null,
+  injectInput: ((messages: unknown[]) => boolean) | null = null,
 ) {
   const existing = activeSessions.get(sessionId);
   // A different live instance under the same key means an earlier run was
@@ -453,7 +460,8 @@ async function addSession(
     status: 'active',
     writer,
     // Re-registered mid-run once the provider session id lands; keep the closer.
-    releaseInput: releaseInput || carried?.releaseInput || null
+    releaseInput: releaseInput || carried?.releaseInput || null,
+    injectInput: injectInput || carried?.injectInput || null
   });
   // The history reader reports a background agent as running or stopped by
   // whether this entry exists, and the cached history does not see this map.
@@ -942,21 +950,44 @@ async function buildPromptMessages(command: string, images: unknown, files: unkn
  * has to stay pending until we actually want the process gone.
  *
  * @param {Array<Object>} messages - SDKUserMessage records to send
- * @returns {{ stream: AsyncIterable, release: () => void }} Stream plus its closer
+ * @returns {{ stream: AsyncIterable, release: () => void, push: (messages: unknown[]) => boolean }} Stream, its closer, and a way to add messages while it is open
  */
 function createHeldPromptStream(messages: unknown[]) {
-  let release: () => void = () => {};
-  const held = new Promise<void>((resolve) => { release = resolve; });
+  const pending: unknown[] = [...messages];
+  let released = false;
+  let wake: (() => void) | null = null;
+  const signal = () => {
+    const resume = wake;
+    wake = null;
+    resume?.();
+  };
 
   const stream = (async function* () {
-    for (const message of messages) {
-      yield message;
+    while (true) {
+      if (pending.length > 0) {
+        yield pending.shift();
+        continue;
+      }
+      // Keeps stdin open — the CLI stays alive until release() is called.
+      if (released) return;
+      await new Promise<void>((resolve) => { wake = resolve; });
     }
-    // Keeps stdin open — the CLI stays alive until release() is called.
-    await held;
   })();
 
-  return { stream, release };
+  const release = () => {
+    released = true;
+    signal();
+  };
+
+  /** Queues more messages for the open stream; false when it was already released, since nothing reads them then. */
+  const push = (more: unknown[]) => {
+    if (released) return false;
+    pending.push(...more);
+    signal();
+    return true;
+  };
+
+  return { stream, release, push };
 }
 
 /**
@@ -1290,10 +1321,19 @@ async function queryClaudeSDK(
       });
     }
 
+    // Mid-turn messages go through the live prompt stream. Once the turn's
+    // `result` has been reported the stream is released (or the run is held only
+    // for background work), so the caller must queue the message instead.
+    const injectIntoTurn = (messages: unknown[]) => {
+      const key = sessionKey();
+      if (turnCompleteSent || (key && abortedSessionIds.has(key))) return false;
+      return heldPrompt.push(messages);
+    };
+
     processLifecycles.set(queryInstance, lifecycle);
     // Track the query instance for abort capability
     if (sessionKey()) {
-      await addSession(sessionKey()!, queryInstance, ws, releasePromptStream);
+      await addSession(sessionKey()!, queryInstance, ws, releasePromptStream, injectIntoTurn);
     }
 
     // Process streaming messages
@@ -1305,7 +1345,7 @@ async function queryClaudeSDK(
       if (message.session_id && !capturedSessionId) {
 
         capturedSessionId = message.session_id;
-        await addSession(sessionKey()!, queryInstance, ws, releasePromptStream);
+        await addSession(sessionKey()!, queryInstance, ws, releasePromptStream, injectIntoTurn);
 
         // Set session ID on writer
         if (ws.setSessionId && typeof ws.setSessionId === 'function') {
@@ -1722,9 +1762,32 @@ function reconnectSessionWriter(sessionId: string, newRawWs: unknown) {
   return true;
 }
 
+/**
+ * Delivers a user message to the turn that is running right now, with SDK
+ * priority `next`: Claude reads it in the same turn as soon as the tool calls
+ * it is running finish, instead of after its final response.
+ *
+ * @returns false when the session has no turn that can still take input — the
+ * caller then falls back to queueing the message for the next turn.
+ */
+async function injectClaudeSDKMessage(
+  sessionId: string,
+  input: { content: string; images?: unknown; files?: unknown; cwd?: string },
+): Promise<boolean> {
+  const session = getSession(sessionId);
+  if (!session || session.status !== 'active' || !session.injectInput) return false;
+
+  const [message] = await buildPromptMessages(input.content, input.images, input.files, input.cwd ?? process.cwd());
+  // Re-read after the await: the turn may have ended while attachments were read.
+  const live = getSession(sessionId);
+  if (!live || live !== session || !live.injectInput) return false;
+  return live.injectInput([{ ...message, priority: 'next', uuid: crypto.randomUUID() }]);
+}
+
 export const claudeRuntime = {
   run: queryClaudeSDK,
   abort: abortClaudeSDKSession,
+  injectMessage: injectClaudeSDKMessage,
   permissions: {
     resolve: resolveToolApproval,
     listPending: getPendingApprovalsForSession,
@@ -1739,6 +1802,7 @@ export const claudeRuntime = {
 export {
   queryClaudeSDK,
   abortClaudeSDKSession,
+  injectClaudeSDKMessage,
   listClaudeSDKBackgroundWork,
   stopClaudeSDKTask,
   isClaudeSDKSessionActive,

@@ -77,6 +77,12 @@ export type ProviderRuntimeGateway = {
     writer: ProviderRuntimeWriter,
   ): Promise<unknown>;
   abort(provider: LLMProvider, sessionId: string): Promise<boolean>;
+  /** Hands a message to the turn running now (see `IProviderRuntime.injectMessage`); false = queue it instead. */
+  injectMessage?(
+    provider: LLMProvider,
+    sessionId: string,
+    input: { content: string; images?: unknown; files?: unknown; cwd?: string },
+  ): Promise<boolean>;
   stopBackgroundTask(provider: LLMProvider, sessionId: string, taskId: string): Promise<boolean>;
   /** Whether a provider runtime still holds background work for the session after its turn ended. */
   hasBackgroundWork(sessionId: string): boolean;
@@ -211,6 +217,21 @@ function resolveSendTarget(
   return { sessionId, session, provider };
 }
 
+/**
+ * The attachments a client sent, re-validated server-side: only direct children of the global upload store may reach
+ * provider runtimes or their file tools.
+ */
+function collectVerifiedAttachments(clientOptions: AnyRecord) {
+  const candidates = [
+    ...normalizeAttachmentDescriptors(clientOptions.images),
+    ...normalizeAttachmentDescriptors(clientOptions.files),
+    ...normalizeAttachmentDescriptors(clientOptions.attachments),
+  ];
+  return filterAttachmentsToUploadStore(candidates).filter(
+    (descriptor, index, all) => all.findIndex((candidate) => candidate.path === descriptor.path) === index,
+  );
+}
+
 /** Run options a client must not choose for a session with a main agent: the server sets all of them. */
 const SCOPED_SESSION_RESERVED_OPTIONS = ['systemPrompt', 'agents', 'agent', 'cwd'] as const;
 
@@ -314,15 +335,7 @@ async function dispatchRun(
     providerModelsService.setSessionEffort(provider, sessionId, clientOptions.effort);
   }
 
-  const attachmentCandidates = [
-    ...normalizeAttachmentDescriptors(clientOptions.images),
-    ...normalizeAttachmentDescriptors(clientOptions.files),
-    ...normalizeAttachmentDescriptors(clientOptions.attachments),
-  ];
-  const verifiedAttachments = filterAttachmentsToUploadStore(attachmentCandidates);
-  const uniqueAttachments = verifiedAttachments.filter(
-    (descriptor, index, all) => all.findIndex((candidate) => candidate.path === descriptor.path) === index,
-  );
+  const uniqueAttachments = collectVerifiedAttachments(clientOptions);
 
   // The provider runtimes receive the stable app session id. When their
   // CLI/SDK needs the provider-native id for resume, they resolve it from the
@@ -476,6 +489,66 @@ async function handleChatEditSend(
       }
     },
   );
+}
+
+/**
+ * Handles `chat.inject`: a message sent while a turn is running, delivered to
+ * that turn (read after the tool calls in progress) rather than queued behind
+ * its final response.
+ *
+ * Success is answered with `inject_accepted` (the client shows the message
+ * then). When the turn can no longer take input — it just finished, the provider cannot inject, or nothing
+ * is running — the answer is `INJECT_REFUSED` carrying the client's
+ * `clientMessageId`, and the client queues the message for the next turn.
+ */
+async function handleChatInject(
+  ws: WebSocket,
+  data: AnyRecord,
+  dependencies: ChatWebSocketDependencies
+): Promise<void> {
+  const resolved = resolveSendTarget(ws, data, dependencies, 'chat.inject');
+  if (!resolved) {
+    return;
+  }
+
+  const { sessionId, session, provider } = resolved;
+  const clientMessageId = typeof data.clientMessageId === 'string' ? data.clientMessageId : null;
+  const refuse = (reason: string) => sendProtocolError(
+    ws,
+    'INJECT_REFUSED',
+    `The running turn of session "${sessionId}" cannot take a message now (${reason}).`,
+    sessionId,
+    { reason, clientMessageId },
+  );
+
+  const content = typeof data.content === 'string' ? data.content : '';
+  const attachments = collectVerifiedAttachments((data.options ?? {}) as AnyRecord);
+  if (!content.trim() && attachments.length === 0) {
+    sendProtocolError(ws, 'CONTENT_REQUIRED', 'chat.inject requires content or an attachment.', sessionId);
+    return;
+  }
+
+  const run = chatRunRegistry.getRun(sessionId);
+  if (!run || run.status !== 'running') {
+    refuse('no-active-run');
+    return;
+  }
+  if (!dependencies.runtime.injectMessage) {
+    refuse('unsupported');
+    return;
+  }
+
+  const delivered = await dependencies.runtime.injectMessage(provider, sessionId, {
+    content,
+    images: attachments.filter(isImageAttachmentDescriptor),
+    files: attachments.filter((descriptor) => !isImageAttachmentDescriptor(descriptor)),
+    cwd: session.project_path ?? undefined,
+  });
+  if (!delivered) {
+    refuse('turn-not-accepting');
+    return;
+  }
+  sendJson(ws, { kind: 'inject_accepted', sessionId, clientMessageId, timestamp: new Date().toISOString() });
 }
 
 /**
@@ -804,6 +877,9 @@ export function handleChatConnection(
           return;
         case 'chat.send':
           await handleChatSend(ws, userId, origin, data, dependencies);
+          return;
+        case 'chat.inject':
+          await handleChatInject(ws, data, dependencies);
           return;
         case 'chat.abort':
           await handleChatAbort(ws, data, dependencies);

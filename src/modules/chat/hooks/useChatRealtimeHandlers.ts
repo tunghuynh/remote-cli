@@ -8,6 +8,7 @@ import type { SessionStore } from '@/modules/chat/hooks/useSessionStore';
 import { normalizedToChatMessages } from '@/modules/chat/hooks/useChatMessages';
 import { isTargetMode } from '@/shared/transport/target-context';
 import { recordExpiredPermission } from '@/shared/transport/expired-permissions';
+import { reportInjectResult } from '@/modules/chat/utils/midTurnInject';
 import { collectRunningBackgroundTasks, listRunningBackgroundLaunches, readBackgroundTaskId, readBackgroundTaskStatus } from '@/modules/chat/utils/backgroundTasks';
 
 const isActionablePermissionRequest = (request: { toolName?: unknown } | null | undefined): boolean => {
@@ -171,7 +172,22 @@ export function useChatRealtimeHandlers({
           return;
         }
 
+        case 'inject_accepted':
+          // The running turn took the message the composer sent with chat.inject.
+          if (typeof msg.clientMessageId === 'string') {
+            reportInjectResult({ clientMessageId: msg.clientMessageId, accepted: true });
+          }
+          return;
+
         case 'protocol_error': {
+          // The turn could not take a mid-turn message: not a failure of the run, so no error row and no idling —
+          // the composer queues the message for the next turn.
+          if (msg.code === 'INJECT_REFUSED') {
+            if (typeof msg.clientMessageId === 'string') {
+              reportInjectResult({ clientMessageId: msg.clientMessageId, accepted: false });
+            }
+            return;
+          }
           console.error('[Chat] Protocol error:', msg.code, msg.error);
           // The ✕ on a task whose end never reached this client (its process
           // went away, say): settle its card and chip instead of reporting a
