@@ -3,6 +3,13 @@
 All notable changes to RemoteCLI will be documented in this file.
 
 
+## [1.3.7](https://github.com/tunghuynh/remote-cli/compare/v1.3.6...v1.3.7) (2026-12-20)
+
+### Bug Fixes
+
+* **settings:** let the settings menu scroll when its entries do not fit ([3635e96](https://github.com/tunghuynh/remote-cli/commit/3635e96196f4e3f21a55e11a085b25c61f0359da))
+* **workspace:** do not reopen a conversation whose last open never finished ([9a7f588](https://github.com/tunghuynh/remote-cli/commit/9a7f588eb7dd785dee5b3e806d39c29d9a43f5f2))
+
 ## [1.3.6](https://github.com/tunghuynh/remote-cli/compare/v1.3.5...v1.3.6) (2026-12-15)
 
 ### New Features
