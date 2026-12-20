@@ -134,6 +134,7 @@
       "upload": "Unggah File",
       "refresh": "Segarkan",
       "menuLabel": "Menu konteks file",
+      "moreActions": "Tindakan lainnya untuk \"{{name}}\"",
       "loading": "Memuat..."
     }
   },

@@ -133,6 +133,7 @@
       "upload": "ファイルをアップロード",
       "refresh": "更新",
       "menuLabel": "ファイルのコンテキストメニュー",
+      "moreActions": "「{{name}}」のその他の操作",
       "loading": "読み込み中..."
     }
   },

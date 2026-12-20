@@ -136,6 +136,7 @@
       "upload": "Upload Files",
       "refresh": "Refresh",
       "menuLabel": "File context menu",
+      "moreActions": "More actions for \"{{name}}\"",
       "loading": "Loading..."
     }
   },

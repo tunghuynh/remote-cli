@@ -1,11 +1,11 @@
 import type { DragEvent, ReactNode, RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ChevronRight, Folder, FolderOpen, Upload } from 'lucide-react';
+import { ChevronRight, Folder, FolderOpen, MoreHorizontal, Upload } from 'lucide-react';
 
 import { cn } from '@/shared/utils';
 import type { FileTreeNode as FileTreeNodeType, FileTreeViewMode } from '@/shared/types';
 import { Input } from '@/shared/ui';
-import FileContextMenu from '@/modules/file-tree/FileContextMenu';
+import FileContextMenu, { type OpenContextMenuAt } from '@/modules/file-tree/FileContextMenu';
 
 type FileTreeNodeProps = {
   item: FileTreeNodeType;
@@ -42,6 +42,10 @@ type TreeItemIconProps = {
   isOpen: boolean;
   renderFileIcon: (filename: string) => ReactNode;
 };
+
+// Devices without hover (phones, tablets) cannot right-click or hover, so they get a visible "more" button instead.
+// The `[@media(hover:none)]:` classes below must stay literal strings so Tailwind can see them.
+const MENU_WIDTH_PX = 200;
 
 // A file dropped onto a file row should land next to it, in its parent folder.
 function getParentDirectoryPath(itemPath: string) {
@@ -170,15 +174,16 @@ export default function FileTreeNode({
         'absolute right-1 top-1/2 -translate-y-1/2 rounded p-1',
         'bg-background/80 text-muted-foreground opacity-0 transition-opacity',
         'group-hover:opacity-100 focus-visible:opacity-100 hover:bg-accent hover:text-foreground',
+        '[@media(hover:none)]:hidden',
       )}
     >
       <Upload className="h-3.5 w-3.5" />
     </button>
   );
 
-  const rowContent = (
+  const renderRow = (openMenuAt?: OpenContextMenuAt) => (
     <div
-      className={rowClassName}
+      className={cn(rowClassName, openMenuAt && '[@media(hover:none)]:pr-10 [-webkit-touch-callout:none]')}
       style={{ paddingLeft: `${level * 16 + 4}px` }}
       onClick={() => onItemClick(item)}
       onDragOver={onItemDragOver ? (event) => onItemDragOver(event, dragTargetPath) : undefined}
@@ -217,6 +222,25 @@ export default function FileTreeNode({
         </>
       )}
       {uploadHoverButton}
+      {openMenuAt && (
+        <button
+          type="button"
+          onClick={(event) => {
+            event.stopPropagation();
+            const rect = event.currentTarget.getBoundingClientRect();
+            openMenuAt(Math.max(0, rect.right - MENU_WIDTH_PX), rect.bottom);
+          }}
+          aria-label={t('fileTree.context.moreActions', 'More actions for "{{name}}"', { name: item.name })}
+          aria-haspopup="menu"
+          className={cn(
+            'absolute right-1 top-1/2 hidden h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md',
+            'text-muted-foreground active:bg-accent',
+            '[@media(hover:none)]:inline-flex',
+          )}
+        >
+          <MoreHorizontal className="h-4 w-4" />
+        </button>
+      )}
     </div>
   );
 
@@ -237,10 +261,10 @@ export default function FileTreeNode({
           onDownload={onDownload}
           onRefresh={onRefresh}
         >
-          {rowContent}
+          {renderRow}
         </FileContextMenu>
       ) : (
-        rowContent
+        renderRow()
       )}
 
       {isDirectory && isOpen && item.partial && (

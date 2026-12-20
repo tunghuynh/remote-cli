@@ -136,6 +136,7 @@
       "upload": "Enviar arquivos",
       "refresh": "Atualizar",
       "menuLabel": "Menu de contexto do arquivo",
+      "moreActions": "Mais ações para \"{{name}}\"",
       "loading": "Carregando..."
     }
   },

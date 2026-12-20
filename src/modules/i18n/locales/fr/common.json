@@ -133,6 +133,7 @@
       "upload": "Téléverser des fichiers",
       "refresh": "Actualiser",
       "menuLabel": "Menu contextuel du fichier",
+      "moreActions": "Plus d’actions pour « {{name}} »",
       "loading": "Chargement..."
     }
   },
