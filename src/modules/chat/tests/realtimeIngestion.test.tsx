@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, test, vi } from 'vitest';
 
 import { useChatRealtimeHandlers } from '@/modules/chat/hooks/useChatRealtimeHandlers';
 import { useSessionStore } from '@/modules/chat/hooks/useSessionStore';
+import { onInjectResult, type InjectResult } from '@/modules/chat/utils/midTurnInject';
 import {
   useIngestionPendingPermissions,
   useIngestionPendingPermissionTotal,
@@ -132,6 +133,29 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+});
+
+describe('mid-turn messages', () => {
+  test('the server\'s answer reaches the composer and is never shown as a run error', () => {
+    const results: InjectResult[] = [];
+    const stop = onInjectResult((result) => results.push(result));
+    const { socket, result } = mountSingleView('A');
+    act(() => {
+      result.current.actions.markSessionProcessing('A', { statusText: null, canInterrupt: true });
+    });
+
+    socket.emit(frame({ kind: 'inject_accepted', sessionId: 'A', clientMessageId: 'c1' }));
+    socket.emit(frame({ kind: 'protocol_error', code: 'INJECT_REFUSED', error: 'turn ended', sessionId: 'A', clientMessageId: 'c2' }));
+    stop();
+
+    assert.deepEqual(results, [
+      { clientMessageId: 'c1', accepted: true },
+      { clientMessageId: 'c2', accepted: false },
+    ]);
+    // A refusal is not about the run: no error row, and the running turn keeps its spinner.
+    assert.deepEqual(result.current.sessionStore.getMessages('A'), []);
+    assert.ok(result.current.processing.has('A'));
+  });
 });
 
 describe('one chat view', () => {
