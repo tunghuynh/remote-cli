@@ -159,6 +159,7 @@ function ChatInterface({
     resolvePermissionModeForProvider,
     supportsMessageEditing,
     supportsSessionForking,
+    supportsMidTurnInject,
   } = useChatProviderState({
     selectedSession,
     selectedProject,
@@ -309,6 +310,7 @@ function ChatInterface({
     currentProviderModel,
     currentProviderEffort,
     isLoading: isProcessing,
+    supportsMidTurnInject,
     processingSessions,
     canAbortSession,
     tokenBudget,

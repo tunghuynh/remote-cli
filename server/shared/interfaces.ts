@@ -38,6 +38,16 @@ export interface IProviderRuntime {
     context: ProviderRuntimeContext,
   ): Promise<unknown>;
   abort(sessionId: string): boolean | Promise<boolean>;
+  /**
+   * Hands a user message to the turn that is running right now so it is read in
+   * that turn (after the tool calls in progress) instead of waiting for the
+   * final response. Resolves false when no running turn can take it; the caller
+   * then queues the message for the next turn. Absent on runtimes that cannot.
+   */
+  injectMessage?(
+    sessionId: string,
+    input: { content: string; images?: unknown; files?: unknown; cwd?: string },
+  ): Promise<boolean>;
   permissions?: ProviderRuntimePermissionGateway;
   /**
    * Sessions with background tasks still outstanding, whether or not their

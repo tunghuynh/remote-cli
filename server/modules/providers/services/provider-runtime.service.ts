@@ -96,6 +96,16 @@ export function createProviderRuntimeService(
       return Boolean(await dependencies.resolveProvider(providerName).runtime.abort(sessionId));
     },
 
+    /** See `IProviderRuntime.injectMessage`; false for a runtime that cannot take a message mid-turn. */
+    async injectMessage(
+      providerName: LLMProvider,
+      sessionId: string,
+      input: { content: string; images?: unknown; files?: unknown; cwd?: string },
+    ): Promise<boolean> {
+      const { runtime } = dependencies.resolveProvider(providerName);
+      return Boolean(await runtime.injectMessage?.(sessionId, input));
+    },
+
     async stopBackgroundTask(providerName: LLMProvider, sessionId: string, taskId: string): Promise<boolean> {
       // A runtime that never holds background work has no task to stop.
       const { runtime } = dependencies.resolveProvider(providerName);

@@ -66,6 +66,7 @@ type ProviderCapabilities = {
   supportsEffort?: boolean;
   supportsMessageEditing?: boolean;
   supportsSessionForking?: boolean;
+  supportsMidTurnInject?: boolean;
 };
 
 type ProviderCapabilitiesApiResponse = {
@@ -503,6 +504,7 @@ export function useChatProviderState({
    */
   const supportsMessageEditing = Boolean(providerCapabilities?.[provider]?.supportsMessageEditing);
   const supportsSessionForking = Boolean(providerCapabilities?.[provider]?.supportsSessionForking);
+  const supportsMidTurnInject = Boolean(providerCapabilities?.[provider]?.supportsMidTurnInject);
 
   const resolvePermissionModeForProvider = useCallback((
     targetProvider: LLMProvider,
@@ -879,5 +881,6 @@ export function useChatProviderState({
     resolvePermissionModeForProvider,
     supportsMessageEditing,
     supportsSessionForking,
+    supportsMidTurnInject,
   };
 }
