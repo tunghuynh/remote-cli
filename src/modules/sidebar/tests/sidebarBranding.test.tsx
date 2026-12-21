@@ -76,6 +76,16 @@ describe('sidebar footer', () => {
     expect(brandLine.closest('a')?.getAttribute('href')).toBe(BRAND.githubUrl);
     expect(container.textContent).not.toContain('CloudCLI');
   });
+
+  it('shows the version line on a phone too, as one thin line that is not hidden below the md breakpoint', () => {
+    renderFooter();
+
+    const link = screen.getByText(new RegExp(`^${BRAND.name} v9\\.9\\.9`)).closest('a');
+    for (let element: HTMLElement | null = link; element; element = element.parentElement) {
+      expect(element.className).not.toMatch(/(^|\s)hidden(\s|$)/);
+    }
+    expect(link?.parentElement?.className).toContain('py-0.5');
+  });
 });
 
 describe('collapsed sidebar rail', () => {

@@ -107,16 +107,17 @@ export default function SidebarFooter({
         </>
       )}
 
-      {/* Desktop version brand line (OSS mode only) */}
+      {/* Version brand line (OSS mode only). One thin line on every screen size: a touch device has no hover,
+          so it stays readable there instead of fading to the hover colour. */}
       {!IS_PLATFORM && (
         <>
-          <div className="nav-divider hidden md:block" />
-          <div className="hidden px-3 py-1 text-center md:block">
+          <div className="nav-divider" />
+          <div className="px-3 py-0.5 text-center md:py-1">
             <a
               href={BRAND.githubUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-[10px] leading-4 text-muted-foreground/40 transition-colors hover:text-muted-foreground"
+              className="block truncate text-[10px] leading-4 text-muted-foreground/50 transition-colors hover:text-muted-foreground"
             >
               {BRAND.name} v{currentVersion} – {t('branding.openSource')}
             </a>
