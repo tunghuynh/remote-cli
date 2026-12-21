@@ -3,6 +3,17 @@
 All notable changes to RemoteCLI will be documented in this file.
 
 
+## [1.3.8-beta](https://github.com/tunghuynh/remote-cli/compare/v1.3.7...v1.3.8-beta) (2026-12-21)
+
+### New Features
+
+* **chat:** send a message into the running turn instead of queueing it ([861186a](https://github.com/tunghuynh/remote-cli/commit/861186a747cdc212038a13805d7b67136e774ca4))
+* **files:** open the file menu on touch devices ([62749c5](https://github.com/tunghuynh/remote-cli/commit/62749c5aa8f521171155837488970664e72f742e))
+
+### Tests
+
+* **chat:** cover the mid-turn answer frames in the realtime ingestion ([e0f5320](https://github.com/tunghuynh/remote-cli/commit/e0f53201db0f46b3359db460d944cba57023d53d))
+
 ## [1.3.7](https://github.com/tunghuynh/remote-cli/compare/v1.3.6...v1.3.7) (2026-12-20)
 
 ### Bug Fixes
