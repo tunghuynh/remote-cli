@@ -166,6 +166,7 @@
       "upload": "Nahrát soubory",
       "refresh": "Obnovit",
       "menuLabel": "Kontextová nabídka souboru",
+      "moreActions": "Další akce pro „{{name}}“",
       "loading": "Načítání..."
     },
     "delete": {

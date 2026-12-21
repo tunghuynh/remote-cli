@@ -162,6 +162,7 @@
       "upload": "Subir archivos",
       "refresh": "Actualizar",
       "menuLabel": "Menú contextual de archivo",
+      "moreActions": "Más acciones para «{{name}}»",
       "loading": "Cargando..."
     },
     "delete": {

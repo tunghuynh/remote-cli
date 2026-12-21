@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Copy, Download, FileText, FolderPlus, Pencil, RefreshCw, Trash2, Upload, type LucideIcon } from 'lucide-react';
 
@@ -29,6 +29,13 @@ type ContextMenuAction = {
 const CONTEXT_MENU_WIDTH = 200;
 const CONTEXT_MENU_HEIGHT = 300;
 const VIEWPORT_PADDING = 10;
+// A touch held this long on a row opens its menu; moving further than the slop cancels it so scrolling never triggers it.
+const LONG_PRESS_MS = 450;
+const LONG_PRESS_MOVE_SLOP_PX = 8;
+const LONG_PRESS_HAPTIC_MS = 15;
+
+/** Opens the menu with its top-left corner at the given viewport point (clamped to stay on screen). */
+export type OpenContextMenuAt = (clientX: number, clientY: number) => void;
 
 function calculateViewportSafePosition(clientX: number, clientY: number) {
   // Keep the context menu inside the visible viewport.
@@ -59,7 +66,8 @@ export default function FileContextMenu({
   isLoading = false,
   className = '',
 }: {
-  children: ReactNode;
+  /** Row content; pass a function to get `openMenuAt` for a visible "more" button. */
+  children: ReactNode | ((openMenuAt: OpenContextMenuAt) => ReactNode);
   item?: FileContextItem | null;
   onRename?: (item: FileContextItem) => void;
   onDelete?: (item: FileContextItem) => void;
@@ -76,6 +84,10 @@ export default function FileContextMenu({
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [menuPosition, setMenuPosition] = useState({ x: 0, y: 0 });
   const menuRef = useRef<HTMLDivElement>(null);
+  const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const longPressStartRef = useRef<{ x: number; y: number } | null>(null);
+  // Set when a long press opened the menu, so the click the browser fires on release does not also open the row.
+  const longPressFiredRef = useRef(false);
 
   const closeContextMenu = useCallback(() => {
     setIsMenuOpen(false);
@@ -88,6 +100,58 @@ export default function FileContextMenu({
     setMenuPosition(calculateViewportSafePosition(event.clientX, event.clientY));
     setIsMenuOpen(true);
   }, []);
+
+  const openContextMenuAt = useCallback<OpenContextMenuAt>((clientX, clientY) => {
+    setMenuPosition(calculateViewportSafePosition(clientX, clientY));
+    setIsMenuOpen(true);
+  }, []);
+
+  const cancelLongPress = useCallback(() => {
+    if (longPressTimerRef.current !== null) {
+      clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+    longPressStartRef.current = null;
+  }, []);
+
+  const handleLongPressStart = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
+    // Mouse users have right-click; only touch and pen need the press-and-hold gesture.
+    if (event.pointerType === 'mouse' || !event.isPrimary) {
+      return;
+    }
+
+    cancelLongPress();
+    longPressFiredRef.current = false;
+    const { clientX, clientY } = event;
+    longPressStartRef.current = { x: clientX, y: clientY };
+    longPressTimerRef.current = setTimeout(() => {
+      longPressTimerRef.current = null;
+      longPressFiredRef.current = true;
+      navigator.vibrate?.(LONG_PRESS_HAPTIC_MS);
+      openContextMenuAt(clientX, clientY);
+    }, LONG_PRESS_MS);
+  }, [cancelLongPress, openContextMenuAt]);
+
+  const handleLongPressMove = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
+    const start = longPressStartRef.current;
+    if (!start) {
+      return;
+    }
+    if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > LONG_PRESS_MOVE_SLOP_PX) {
+      cancelLongPress();
+    }
+  }, [cancelLongPress]);
+
+  const swallowClickAfterLongPress = useCallback((event: ReactMouseEvent<HTMLDivElement>) => {
+    if (!longPressFiredRef.current) {
+      return;
+    }
+    longPressFiredRef.current = false;
+    event.preventDefault();
+    event.stopPropagation();
+  }, []);
+
+  useEffect(() => cancelLongPress, [cancelLongPress]);
 
   const runMenuActionAndClose = useCallback((action?: () => void) => {
     closeContextMenu();
@@ -210,7 +274,7 @@ export default function FileContextMenu({
       return;
     }
 
-    const handleOutsideMouseDown = (event: MouseEvent) => {
+    const handleOutsidePointerDown = (event: PointerEvent) => {
       const menuElement = menuRef.current;
       if (menuElement && !menuElement.contains(event.target as Node)) {
         closeContextMenu();
@@ -223,11 +287,11 @@ export default function FileContextMenu({
       }
     };
 
-    document.addEventListener('mousedown', handleOutsideMouseDown);
+    document.addEventListener('pointerdown', handleOutsidePointerDown);
     document.addEventListener('keydown', handleEscapeKeyDown);
 
     return () => {
-      document.removeEventListener('mousedown', handleOutsideMouseDown);
+      document.removeEventListener('pointerdown', handleOutsidePointerDown);
       document.removeEventListener('keydown', handleEscapeKeyDown);
     };
   }, [closeContextMenu, isMenuOpen]);
@@ -272,8 +336,17 @@ export default function FileContextMenu({
 
   return (
     <>
-      <div onContextMenu={openContextMenuAtCursor} className={cn('contents', className)}>
-        {children}
+      <div
+        onContextMenu={openContextMenuAtCursor}
+        onPointerDown={handleLongPressStart}
+        onPointerMove={handleLongPressMove}
+        onPointerUp={cancelLongPress}
+        onPointerCancel={cancelLongPress}
+        onPointerLeave={cancelLongPress}
+        onClickCapture={swallowClickAfterLongPress}
+        className={cn('contents', className)}
+      >
+        {typeof children === 'function' ? children(openContextMenuAt) : children}
       </div>
 
       {isMenuOpen && (

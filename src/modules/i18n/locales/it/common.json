@@ -133,6 +133,7 @@
       "upload": "Carica file",
       "refresh": "Aggiorna",
       "menuLabel": "Menu contestuale file",
+      "moreActions": "Altre azioni per «{{name}}»",
       "loading": "Caricamento..."
     }
   },
