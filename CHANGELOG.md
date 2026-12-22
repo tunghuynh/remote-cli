@@ -3,6 +3,12 @@
 All notable changes to RemoteCLI will be documented in this file.
 
 
+## [1.3.8-beta-2](https://github.com/tunghuynh/remote-cli/compare/v1.3.8-beta...v1.3.8-beta-2) (2026-12-22)
+
+### New Features
+
+* **remote:** pair with and control an sdlc Host: host-code step in pairing, an API proxy and WebSocket gateway for its dialect, and its tab bundle served from `REMOTECLI_SDLC_TAB_DIR` at `/sdlc-tab/`
+
 ## [1.3.8-beta](https://github.com/tunghuynh/remote-cli/compare/v1.3.7...v1.3.8-beta) (2026-12-21)
 
 ### New Features
