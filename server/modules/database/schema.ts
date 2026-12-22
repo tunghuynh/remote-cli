@@ -285,6 +285,7 @@ CREATE TABLE IF NOT EXISTS remote_pairings (
     role TEXT NOT NULL CHECK (role IN ('host', 'controller')),
     peer_name TEXT NOT NULL,
     alias TEXT,
+    host_kind TEXT NOT NULL DEFAULT 'remotecli' CHECK (host_kind IN ('remotecli', 'sdlc')),
     k_sealed BLOB,
     pending_destroy_sealed BLOB,
     room_id TEXT NOT NULL,

@@ -223,6 +223,7 @@ export function createPeerRegistry(options: PeerRegistryOptions) {
         peerId: record.id,
         name: record.peerName,
         alias: record.alias,
+        hostKind: record.hostKind,
         state: stateOf(record),
         lastConnectedAt: record.lastConnectedAt,
       }));

@@ -56,6 +56,8 @@ export const pairingFailureCode = (failure: RemotePairingFailure): string => {
     case 'sas-attempts-exhausted':
     case 'relay-locked':
       return 'REMOTE_PAIR_LOCKED';
+    case 'host-code-rejected':
+      return 'REMOTE_PAIR_HOST_CODE_REJECTED';
     default:
       return 'REMOTE_PAIR_FAILED';
   }
@@ -190,10 +192,22 @@ export function createRemoteManagement(options: RemoteManagementOptions) {
       requireController();
       return registry.listPeers();
     },
-    joinPeer(input: { code?: unknown; deviceName?: unknown }): { joinId: string } {
+    joinPeer(input: { code?: unknown; deviceName?: unknown; hostKind?: unknown }): { joinId: string } {
       requireController();
       requireConfigured();
-      return controllerPairing.join({ code: requireText(input.code, 'code'), deviceName: requireText(input.deviceName, 'deviceName') });
+      if (input.hostKind !== undefined && input.hostKind !== 'remotecli' && input.hostKind !== 'sdlc') {
+        throw badRequest('hostKind must be "remotecli" or "sdlc".');
+      }
+      return controllerPairing.join({
+        code: requireText(input.code, 'code'),
+        deviceName: requireText(input.deviceName, 'deviceName'),
+        hostKind: input.hostKind,
+      });
+    },
+    /** sdlc Host: the six digits the Host shows once it accepted the SAS. */
+    confirmHostCode(joinId: string, code: unknown): { ok: true } | { ok: false; attemptsLeft: number } {
+      requireController();
+      return controllerPairing.confirmHostCode(joinId, requireText(code, 'code'));
     },
     joinStatus(joinId: string) {
       requireController();

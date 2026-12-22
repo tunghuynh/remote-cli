@@ -19,15 +19,16 @@ export const remotePairingsDb = {
     getConnection()
       .prepare(
         `INSERT INTO remote_pairings
-           (id, role, peer_name, alias, k_sealed, pending_destroy_sealed, room_id, relay_url,
+           (id, role, peer_name, alias, host_kind, k_sealed, pending_destroy_sealed, room_id, relay_url,
             created_at, last_connected_at, last_activity_at, revoked_at, expires_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         row.id,
         row.role,
         row.peer_name,
         row.alias,
+        row.host_kind,
         row.k_sealed,
         row.pending_destroy_sealed,
         row.room_id,

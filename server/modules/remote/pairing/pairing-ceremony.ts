@@ -27,6 +27,7 @@ import crypto from 'node:crypto';
 import type {
   RemoteCeremonyResult,
   RemoteControllerCeremonyState,
+  RemoteHostKind,
   RemoteControllerPairingCeremony,
   RemoteHostCeremonyState,
   RemoteHostPairingCeremony,
@@ -35,13 +36,14 @@ import type {
 } from '@/shared/types.js';
 
 import { computeSharedSecret, generateEphemeral } from '../crypto/handshake.js';
-import { deriveLinkKeys, derivePairingKey } from '../crypto/key-derivation.js';
+import { deriveLinkKeys, derivePairHostConfirmCode, derivePairingKey } from '../crypto/key-derivation.js';
 
 import {
   PAIR_FRAME_TYPE,
   computeCommitment,
   computeConfirmMac,
   computePairTranscript,
+  type PairTranscriptNames,
   decodePairAbort,
   decodePairConfirm,
   decodePairHello,
@@ -61,6 +63,7 @@ import {
 
 const NONCE_BYTES = 16;
 const MAX_SAS_ATTEMPTS = 3;
+const MAX_HOST_CODE_ATTEMPTS = 3;
 
 type CeremonyOptions = {
   /** Byte source for nonces; injectable for reproducible simulations. Defaults to `crypto.randomBytes`. */
@@ -80,12 +83,28 @@ const macEquals = (expected: Buffer, actual: Buffer): boolean =>
   expected.length === actual.length && crypto.timingSafeEqual(expected, actual);
 
 /** Everything both machines derive once the nonces are known. */
-type DerivedMaterial = { k: Buffer; transcript: Buffer; sas: string; macKey: Buffer };
+type DerivedMaterial = { k: Buffer; transcript: Buffer; sas: string; macKey: Buffer; hostCode: string | null };
 
-const derive = (ecdh: Buffer, pkC: Buffer, pkH: Buffer, nc: Buffer, nh: Buffer): DerivedMaterial => {
+/**
+ * `names` is given only for an sdlc Host: the transcript then binds both device names and the Host's
+ * confirmation code exists. Without it this is the original RemoteCLI derivation, byte for byte.
+ */
+const derive = (ecdh: Buffer, pkC: Buffer, pkH: Buffer, nc: Buffer, nh: Buffer, names?: PairTranscriptNames): DerivedMaterial => {
   const k = derivePairingKey(ecdh, nc, nh);
-  const transcript = computePairTranscript(pkC, pkH, nc, nh);
-  return { k, transcript, sas: sasFromTranscript(transcript), macKey: deriveLinkKeys(k).macKey };
+  const transcript = computePairTranscript(pkC, pkH, nc, nh, names);
+  return {
+    k,
+    transcript,
+    sas: sasFromTranscript(transcript),
+    macKey: deriveLinkKeys(k).macKey,
+    hostCode: names ? derivePairHostConfirmCode(k, transcript) : null,
+  };
+};
+
+/** The six digits a user typed, spaces ignored; null when it is not exactly six digits. */
+const parseSixDigits = (input: unknown): string | null => {
+  const typed = typeof input === 'string' ? input.replace(/\s+/g, '') : '';
+  return /^[0-9]{6}$/.test(typed) ? typed : null;
 };
 
 // ---------------------------------------------------------------------------
@@ -230,11 +249,16 @@ export const createHostPairingCeremony = ({ hostName, randomBytes = crypto.rando
  * Creates the Controller side. `deviceName` is sanitized before it is sent.
  * Consumed by: the Controller pairing service.
  */
-export const createControllerPairingCeremony = ({ deviceName, randomBytes = crypto.randomBytes }: CeremonyOptions & { deviceName: string }): RemoteControllerPairingCeremony => {
+export const createControllerPairingCeremony = ({
+  deviceName,
+  hostKind = 'remotecli',
+  randomBytes = crypto.randomBytes,
+}: CeremonyOptions & { deviceName: string; hostKind?: RemoteHostKind }): RemoteControllerPairingCeremony => {
   const name = sanitizeDeviceName(deviceName);
   let state: RemoteControllerCeremonyState = 'idle';
   let failure: RemotePairingFailure | null = null;
   let hostName: string | null = null;
+  let hostCodeAttemptsLeft = MAX_HOST_CODE_ATTEMPTS;
 
   let privateKey: crypto.KeyObject | null = null;
   let publicKeyC: Buffer | null = null;
@@ -285,7 +309,9 @@ export const createControllerPairingCeremony = ({ deviceName, randomBytes = cryp
     const nonceH = decodePairReveal(frame);
     if (!nonceH || !ecdh || !nonceC || !publicKeyC || !publicKeyH || !commitment) return fail('protocol-violation');
     if (!macEquals(computeCommitment(nonceH, publicKeyH, publicKeyC), commitment)) return fail('commitment-mismatch');
-    material = derive(ecdh, publicKeyC, publicKeyH, nonceC, nonceH);
+    if (hostKind === 'sdlc' && !hostName) return fail('protocol-violation');
+    const names = hostKind === 'sdlc' && hostName ? { controllerName: name, hostName } : undefined;
+    material = derive(ecdh, publicKeyC, publicKeyH, nonceC, nonceH, names);
     state = 'showing-sas';
     return [];
   };
@@ -294,6 +320,11 @@ export const createControllerPairingCeremony = ({ deviceName, randomBytes = cryp
     const mac = decodePairConfirm(frame, 'host');
     if (!mac || !material || !hostName) return fail('protocol-violation');
     if (!macEquals(computeConfirmMac('host', material.macKey, material.transcript), mac)) return fail('key-confirmation-failed');
+    if (hostKind === 'sdlc') {
+      // The Host's confirmation is good; the pairing is stored and confirmed only once the user typed the code the Host shows.
+      state = 'awaiting-host-code';
+      return [];
+    }
     const reply = encodePairConfirm('controller', computeConfirmMac('controller', material.macKey, material.transcript));
     result = { k: Buffer.from(material.k), peerName: hostName };
     wipe();
@@ -314,6 +345,9 @@ export const createControllerPairingCeremony = ({ deviceName, randomBytes = cryp
     get failure() {
       return failure;
     },
+    get hostCodeAttemptsLeft() {
+      return hostCodeAttemptsLeft;
+    },
 
     start() {
       if (state !== 'idle') throw new Error('Ceremony already started.');
@@ -329,7 +363,9 @@ export const createControllerPairingCeremony = ({ deviceName, randomBytes = cryp
       const type = pairFrameType(frame);
       if (type === PAIR_FRAME_TYPE.abort) {
         const reason = decodePairAbort(frame);
-        return reason ? fail(reason, false) : fail('protocol-violation');
+        // A RemoteCLI Host never sends code 5; read as before.
+        if (!reason) return fail('protocol-violation', false);
+        return fail(reason === 'host-code-rejected' && hostKind !== 'sdlc' ? 'peer-aborted' : reason, false);
       }
       if (state === 'awaiting-host-key' && type === PAIR_FRAME_TYPE.hostKey) return onHostKey(frame);
       if (state === 'awaiting-reveal' && type === PAIR_FRAME_TYPE.reveal) return onReveal(frame);
@@ -338,8 +374,26 @@ export const createControllerPairingCeremony = ({ deviceName, randomBytes = cryp
     },
 
     peerLeft() {
-      if (state === 'awaiting-host-key' || state === 'awaiting-reveal' || state === 'showing-sas') return fail('peer-changed', false);
+      if (state === 'awaiting-host-key' || state === 'awaiting-reveal' || state === 'showing-sas' || state === 'awaiting-host-code') {
+        return fail('peer-changed', false);
+      }
       return [];
+    },
+
+    submitHostCode(input) {
+      if (state !== 'awaiting-host-code' || !material || !material.hostCode || !hostName) return { status: 'not-ready' };
+      const typed = parseSixDigits(input);
+      if (!typed) return { status: 'invalid' };
+      if (macEquals(Buffer.from(material.hostCode), Buffer.from(typed))) {
+        const reply = encodePairConfirm('controller', computeConfirmMac('controller', material.macKey, material.transcript));
+        result = { k: Buffer.from(material.k), peerName: hostName };
+        wipe();
+        state = 'done';
+        return { status: 'accepted', frames: [reply] };
+      }
+      hostCodeAttemptsLeft -= 1;
+      const frames = hostCodeAttemptsLeft === 0 ? fail('host-code-rejected') : [];
+      return { status: 'rejected', attemptsLeft: hostCodeAttemptsLeft, frames } satisfies RemoteHostSasResult;
     },
 
     abort(reason) {

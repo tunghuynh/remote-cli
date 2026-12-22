@@ -520,6 +520,19 @@ const addRemotePairingAliasColumn = (db: Database): void => {
   addColumnToTableIfNotExists(db, 'remote_pairings', columnNames, 'alias', 'TEXT');
 };
 
+/**
+ * Adds the `host_kind` column of `remote_pairings`: `sdlc` for a Host that runs the sdlc application,
+ * `remotecli` for every pairing made before sdlc support (the default, so old rows behave as before).
+ */
+const addRemotePairingHostKindColumn = (db: Database): void => {
+  if (!tableExists(db, 'remote_pairings')) {
+    return;
+  }
+
+  const columnNames = getTableInfo(db, 'remote_pairings').map((column) => column.name);
+  addColumnToTableIfNotExists(db, 'remote_pairings', columnNames, 'host_kind', "TEXT NOT NULL DEFAULT 'remotecli'");
+};
+
 const ensureProjectsForSessionPaths = (db: Database): void => {
   if (!tableExists(db, 'sessions')) {
     return;
@@ -586,6 +599,7 @@ export const runMigrations = (db: Database) => {
     addSessionAgentProfileColumns(db);
     addSessionMetaColumns(db);
     addRemotePairingAliasColumn(db);
+    addRemotePairingHostKindColumn(db);
     ensureProjectsForSessionPaths(db);
     db.exec(SCHEDULED_MESSAGES_TABLE_SCHEMA_SQL);
     addRunOriginColumns(db);
