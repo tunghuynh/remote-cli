@@ -6,13 +6,13 @@
 
 import crypto from 'node:crypto';
 
-import type { RemoteNewPairing, RemotePairingRecord, RemotePairingRole, RemotePairingStore, RemotePendingDestroy } from '@/shared/types.js';
+import type { RemoteHostKind, RemoteNewPairing, RemotePairingRecord, RemotePairingRole, RemotePairingStore, RemotePendingDestroy } from '@/shared/types.js';
 
 import { deriveLinkKeys } from '../../crypto/key-derivation.js';
 
 export type MemoryPairingStore = RemotePairingStore & {
   /** Convenience for arranging a test: inserts a pairing with a random K and returns it. */
-  add(input: { role: RemotePairingRole; name?: string; relayUrl?: string; id?: string; expiresAt?: number | null; k?: Buffer }): RemotePairingRecord;
+  add(input: { role: RemotePairingRole; name?: string; relayUrl?: string; id?: string; expiresAt?: number | null; k?: Buffer; hostKind?: RemoteHostKind }): RemotePairingRecord;
   keys: Map<string, Buffer>;
   calls: string[];
   failOpenKeyFor: Set<string>;
@@ -29,8 +29,8 @@ export const createMemoryPairingStore = (now: () => number = Date.now): MemoryPa
     keys,
     calls,
     failOpenKeyFor,
-    add({ role, name = 'Device', relayUrl = 'wss://relay.test', id = crypto.randomUUID(), expiresAt = null, k = crypto.randomBytes(32) }) {
-      return store.insertPairing({ id, role, peerName: name, k, relayUrl, expiresAt });
+    add({ role, name = 'Device', relayUrl = 'wss://relay.test', id = crypto.randomUUID(), expiresAt = null, k = crypto.randomBytes(32), hostKind }) {
+      return store.insertPairing({ id, role, peerName: name, k, relayUrl, expiresAt, hostKind });
     },
     insertPairing(input: RemoteNewPairing) {
       const id = input.id ?? crypto.randomUUID();
@@ -39,6 +39,7 @@ export const createMemoryPairingStore = (now: () => number = Date.now): MemoryPa
         role: input.role,
         peerName: input.peerName,
         alias: null,
+        hostKind: input.hostKind ?? 'remotecli',
         roomId: deriveLinkKeys(input.k).roomId,
         relayUrl: input.relayUrl,
         createdAt: now(),

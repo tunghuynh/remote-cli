@@ -69,7 +69,7 @@ export const resolveMainPageHeaderOptions = (env: NodeJS.ProcessEnv): MainPageHe
   return { frameAncestors: !off, referrerPolicy: !off };
 };
 
-const API_PREFIXES = ['/api/', '/r/', '/ws', '/shell', '/plugin-ws/', '/health'];
+const API_PREFIXES = ['/api/', '/r/', '/sdlc-tab/', '/ws', '/shell', '/plugin-ws/', '/health'];
 
 /** True for a request that is answered with an HTML page of the app (not an API call, an asset or a `?target=` tab page). */
 // Consumed by: the middleware below, the tests.

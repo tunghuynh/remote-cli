@@ -38,6 +38,7 @@ const row = (overrides: Partial<RemotePairingRow> = {}): RemotePairingRow => ({
   role: 'host',
   peer_name: 'My Laptop',
   alias: null,
+  host_kind: 'remotecli',
   k_sealed: Buffer.from([1, 2, 3]),
   pending_destroy_sealed: null,
   room_id: 'a'.repeat(32),
@@ -62,6 +63,7 @@ test('initializing the database twice is safe and creates the pairing table with
       'role',
       'peer_name',
       'alias',
+      'host_kind',
       'k_sealed',
       'pending_destroy_sealed',
       'room_id',
@@ -108,6 +110,8 @@ test('a database from before the alias existed gets the column on upgrade and ke
 
     const columns = (db.prepare('PRAGMA table_info(remote_pairings)').all() as Array<{ name: string }>).map((column) => column.name);
     assert.ok(columns.includes('alias'));
+    assert.ok(columns.includes('host_kind'));
+    assert.equal(remotePairingsDb.getById('old')?.host_kind, 'remotecli', 'a pairing from before sdlc support is a RemoteCLI Host');
     assert.equal(remotePairingsDb.getById('old')?.peer_name, 'Office PC');
     assert.equal(remotePairingsDb.getById('old')?.alias, null, 'existing pairings show their declared name until renamed');
     assert.equal(remotePairingsDb.setAlias('old', 'Office'), true);

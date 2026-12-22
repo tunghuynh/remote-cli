@@ -23,7 +23,7 @@ import type { IncomingMessage } from 'node:http';
 import { WebSocket } from 'ws';
 import { getSessionRuntime } from '@/modules/auth/index.js';
 
-import type { RemoteBrowserConnection, RemoteMuxStream, RemoteStreamEnd, RemoteUpgradeVerdict, RemoteWebSocketGateway } from '@/shared/types.js';
+import type { RemoteBrowserConnection, RemoteHostKind, RemoteMuxStream, RemoteStreamEnd, RemoteUpgradeVerdict, RemoteWebSocketGateway } from '@/shared/types.js';
 
 import { MAX_WS_MESSAGE_BYTES } from '../mux/frames.js';
 
@@ -55,6 +55,8 @@ const UPGRADE_PATH = /^\/r\/([A-Za-z0-9_-]{1,64})\/(ws|shell)$/;
 export type RemoteWebSocketGatewayOptions = {
   tabs: Pick<TabTokenService, 'authenticate'>;
   registry: Pick<PeerRegistry, 'attach' | 'trackConnection'>;
+  /** What runs on a paired Host; absent means every Host is a RemoteCLI Host. */
+  hostKindOf?: (peerId: string) => RemoteHostKind;
   /** Minimum gap between `/shell` upgrades of one pairing (default 2000 ms). */
   shellMinIntervalMs?: number;
   /** `/shell` upgrades of one pairing that may wait for their slot (default 4); one more is refused with 429. */
@@ -67,7 +69,40 @@ export type RemoteWebSocketGatewayOptions = {
   maxMessageBytes?: number;
 };
 
-type UpgradeContext = { peerId: string; sessionId: string; path: '/ws' | '/shell' };
+/** `path` is `/ws` or `/shell`; for an sdlc Host it carries the query the Host needs (`?ticket=...`, and the terminal size). */
+type UpgradeContext = { peerId: string; sessionId: string; path: string };
+
+const TICKET = /^[A-Za-z0-9_-]{16,128}$/;
+const SMALL_INTEGER = /^[1-9][0-9]{0,3}$/;
+
+/**
+ * The part of an sdlc socket's query that reaches the Host: the one-time `ticket` (required) and, for the terminal,
+ * `cols` and `rows`. Everything else is dropped. Null when there is no valid ticket or a size is not a small integer.
+ */
+const sdlcSocketQuery = (channel: 'ws' | 'shell', search: URLSearchParams): string | null => {
+  const ticket = search.get('ticket');
+  if (ticket === null || !TICKET.test(ticket)) return null;
+  const parts = [`ticket=${ticket}`];
+  if (channel === 'shell') {
+    for (const name of ['cols', 'rows']) {
+      const value = search.get(name);
+      if (value === null) continue;
+      if (!SMALL_INTEGER.test(value)) return null;
+      parts.push(`${name}=${value}`);
+    }
+  }
+  return `?${parts.join('&')}`;
+};
+
+/** An Origin a tab may open a socket from: this page's own origin (same host) or `null` (a sandboxed frame). */
+const originAllowed = (origin: string, host: string | undefined): boolean => {
+  if (origin === 'null') return true;
+  try {
+    return host !== undefined && new URL(origin).host === host;
+  } catch {
+    return false;
+  }
+};
 
 const refuse = (status: number, reason: string): RemoteUpgradeVerdict => ({ ok: false, status, reason });
 
@@ -111,6 +146,7 @@ const closeCodeFor = (end: RemoteStreamEnd): { code: number; reason: string } =>
  */
 export function createRemoteWebSocketGateway(options: RemoteWebSocketGatewayOptions): RemoteWebSocketGateway {
   const { tabs, registry } = options;
+  const hostKindOf = options.hostKindOf ?? ((): RemoteHostKind => 'remotecli');
   const maxMessage = options.maxMessageBytes ?? MAX_WS_MESSAGE_BYTES;
   const ledger =
     options.receiveLedger ?? createReceiveLedger(resolveReceiveBudgets({}, { perStream: options.receiveBudgetBytes ?? DEFAULT_RECEIVE_BUDGET_BYTES }));
@@ -157,10 +193,16 @@ export function createRemoteWebSocketGateway(options: RemoteWebSocketGatewayOpti
   };
 
   const verifyUpgrade = async (request: IncomingMessage): Promise<RemoteUpgradeVerdict> => {
-    const pathname = new URL(request.url ?? '/', 'http://localhost').pathname;
+    const parsedUrl = new URL(request.url ?? '/', 'http://localhost');
+    const { pathname } = parsedUrl;
     const match = UPGRADE_PATH.exec(pathname);
     if (!match) return refuse(404, 'not found');
     const [, peerId, channel] = match;
+    const sdlc = hostKindOf(peerId) === 'sdlc';
+    if (sdlc) {
+      const origin = request.headers.origin;
+      if (typeof origin === 'string' && !originAllowed(origin, request.headers.host)) return refuse(403, 'origin not allowed');
+    }
 
     // The token is read from the subprotocol list only: [marker, token], exactly.
     const offered = String(request.headers['sec-websocket-protocol'] ?? '')
@@ -188,7 +230,14 @@ export function createRemoteWebSocketGateway(options: RemoteWebSocketGatewayOpti
     }
     const parent = tabs.authenticate(token, peerId);
     if (!parent.ok) return refuse(401, 'unauthorized');
-    contexts.set(request, { peerId, sessionId: parent.user.sessionId, path: channel === 'shell' ? '/shell' : '/ws' });
+    let path = channel === 'shell' ? '/shell' : '/ws';
+    if (sdlc) {
+      // The sdlc Host opens a socket only with a one-time ticket the tab got over HTTP, so the query has to travel.
+      const query = sdlcSocketQuery(channel as 'ws' | 'shell', parsedUrl.searchParams);
+      if (query === null) return refuse(403, 'ticket required');
+      path += query;
+    }
+    contexts.set(request, { peerId, sessionId: parent.user.sessionId, path });
     return { ok: true };
   };
 

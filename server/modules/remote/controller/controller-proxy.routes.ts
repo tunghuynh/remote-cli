@@ -27,13 +27,14 @@ import express, { type Request, type Response } from 'express';
 import { authenticatePreviewFrame, getSessionRuntime } from '@/modules/auth/index.js';
 import { HTML_PREVIEW_CSP } from '@/modules/file-tree/index.js';
 
-import type { RemoteBrowserConnection, RemoteErrorCode, RemoteMuxHeaders, RemoteMuxStream, RemoteStreamEnd } from '@/shared/types.js';
+import type { RemoteBrowserConnection, RemoteErrorCode, RemoteHostKind, RemoteMuxHeaders, RemoteMuxStream, RemoteStreamEnd } from '@/shared/types.js';
 import { AppError } from '@/shared/utils.js';
 
 import { RemoteLinkDownError } from '../link/relay-link.js';
 import { MuxFrameError } from '../mux/frames.js';
 import { DEFAULT_MUX_LIMITS } from '../mux/stream-table.js';
 import { SANDBOX_CSP, filterRequestHeaders, filterResponseHeaders, previewDocumentHeaders, withoutConditionalHeaders } from '../policy/header-filter.js';
+import { canonicalizeRequestTarget } from '../policy/path-canonicalizer.js';
 import { evaluateRemoteHttpRequest, type RemoteHttpPolicy } from '../policy/route-allow-list.js';
 
 import type { PeerRegistry } from './peer-registry.service.js';
@@ -63,6 +64,8 @@ const STATUS_BY_CODE: Record<RemoteErrorCode, number> = {
 export type ControllerProxyOptions = {
   tabs: Pick<TabTokenService, 'authenticate'>;
   registry: Pick<PeerRegistry, 'attach' | 'trackConnection'>;
+  /** What runs on a paired Host; absent means every Host is a RemoteCLI Host. An sdlc Host gets its own rules (see `serveSdlc`). */
+  hostKindOf?: (peerId: string) => RemoteHostKind;
   /** Largest request body forwarded (default: the mux ceiling, 25 MiB). */
   maxRequestBodyBytes?: number;
   /** Unread bytes tolerated per response before the stream is cut (default 8 MiB). Ignored when `receiveLedger` is given. */
@@ -84,14 +87,21 @@ const bearerToken = (req: Request): string => {
   return typeof header === 'string' ? (header.split(' ')[1] ?? '') : '';
 };
 
-const sendJsonError = (res: Response, status: number, code: string, message: string): void => {
+/** `bare` is the body shape the sdlc tab reads (`{error:{code,message}}`); RemoteCLI tabs also get `success:false`. */
+const sendJsonError = (res: Response, status: number, code: string, message: string, bare = false): void => {
   if (res.headersSent) {
     res.destroy();
     return;
   }
   res.setHeader('Cache-Control', 'no-store');
-  res.status(status).json({ success: false, error: { code, message } });
+  res.status(status).json(bare ? { error: { code, message } } : { success: false, error: { code, message } });
 };
+
+/** Methods an sdlc Host may be asked for, and the CORS answer of its tab (a sandboxed frame calls from the origin `null`). */
+const SDLC_METHODS = new Set(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE']);
+const CORS_ALLOW_METHODS = 'GET, POST, PUT, PATCH, DELETE';
+const CORS_ALLOW_HEADERS = 'authorization, content-type, accept, accept-language, if-none-match, if-modified-since, range, x-request-id';
+const CORS_EXPOSE_HEADERS = 'content-disposition, content-range, accept-ranges, etag, last-modified, x-request-id';
 
 /** Why a stream that never produced a response head ended, as the contracts-section-9 code. */
 const codeForEnd = (end: RemoteStreamEnd): RemoteErrorCode => {
@@ -106,6 +116,7 @@ const codeForEnd = (end: RemoteStreamEnd): RemoteErrorCode => {
  */
 export function createControllerProxyRoutes(options: ControllerProxyOptions): express.Router {
   const { tabs, registry } = options;
+  const hostKindOf = options.hostKindOf ?? ((): RemoteHostKind => 'remotecli');
   const maxBody = options.maxRequestBodyBytes ?? DEFAULT_MUX_LIMITS.maxRequestBodyBytes;
   const evaluateHttp = options.evaluateHttp ?? evaluateRemoteHttpRequest;
   const ledger =
@@ -114,25 +125,26 @@ export function createControllerProxyRoutes(options: ControllerProxyOptions): ex
   const router = express.Router();
 
   /** `previewDocument`: the Controller itself decided that this is a signed-in browser loading the preview page into a frame. */
-  const proxy = (req: Request, res: Response, peerId: string, target: string, previewDocument = false): void => {
+  const proxy = (req: Request, res: Response, peerId: string, target: string, previewDocument = false, sdlc = false): void => {
+    const sendError = (status: number, code: string, message: string): void => sendJsonError(res, status, code, message, sdlc);
     let link;
     try {
       link = registry.attach(peerId);
     } catch (error) {
-      if (error instanceof AppError) return sendJsonError(res, error.statusCode, error.code, error.message);
-      return sendJsonError(res, 503, 'REMOTE_LINK_DOWN', 'The relay link is not online.');
+      if (error instanceof AppError) return sendError(error.statusCode, error.code, error.message);
+      return sendError(503, 'REMOTE_LINK_DOWN', 'The relay link is not online.');
     }
-    if (!link.sessionActive) return sendJsonError(res, 503, 'REMOTE_LINK_DOWN', 'The relay link is not online.');
+    if (!link.sessionActive) return sendError(503, 'REMOTE_LINK_DOWN', 'The relay link is not online.');
 
     const verdict = filterRequestHeaders(req.headers as RemoteMuxHeaders);
-    if (!verdict.ok) return sendJsonError(res, 403, 'REMOTE_FORBIDDEN', 'The request headers are not allowed.');
+    if (!verdict.ok) return sendError(403, 'REMOTE_FORBIDDEN', 'The request headers are not allowed.');
     // A frame load never asks the Host for a partial or conditional answer, so the Host cannot answer 206 or 304 to it.
     const forwardedHeaders = previewDocument ? withoutConditionalHeaders(verdict.headers) : verdict.headers;
 
     const declared = req.headers['content-length'] === undefined ? undefined : Number(req.headers['content-length']);
     if (declared !== undefined && declared > maxBody) {
       // The body is never forwarded: it is read and dropped within the drain budgets, then refused and the connection closed.
-      return refusedUploads.refuse(req, res, peerId, () => sendJsonError(res, 413, 'REMOTE_TOO_LARGE', 'The request body is too large.'));
+      return refusedUploads.refuse(req, res, peerId, () => sendError(413, 'REMOTE_TOO_LARGE', 'The request body is too large.'));
     }
     const hasBody = (declared !== undefined && declared > 0) || /\bchunked\b/i.test(String(req.headers['transfer-encoding'] ?? ''));
 
@@ -177,7 +189,9 @@ export function createControllerProxyRoutes(options: ControllerProxyOptions): ex
             if (meta.status < 200 || meta.status > 599) return stream.fail('REMOTE_INTERNAL', 'The Host sent an invalid status.');
             // The honest Host bridge already turns its 401/403 into this error; a Host that does not is hostile,
             // and a 401 must never reach the browser (the client would read it as the end of the Local session).
-            if (meta.status === 401 || meta.status === 403) return stream.fail('REMOTE_UPSTREAM_AUTH', 'The Host refused the request.');
+            // An sdlc Host answers 403 for real refusals of its own handlers (a terminal that is switched off, a path outside the
+            // project); those reach the tab as they are. Only its 401 is a failure of the link's trust.
+            if (meta.status === 401 || (meta.status === 403 && !sdlc)) return stream.fail('REMOTE_UPSTREAM_AUTH', 'The Host refused the request.');
             // A redirect is never delivered (the allow-list drops `Location`, so it would point nowhere); 304 is a
             // conditional-request answer, not a redirect.
             if (meta.status >= 300 && meta.status < 400 && meta.status !== 304) return stream.fail('REMOTE_INTERNAL', 'The Host answered with a redirect.');
@@ -227,7 +241,7 @@ export function createControllerProxyRoutes(options: ControllerProxyOptions): ex
               return;
             }
             const code = codeForEnd(end);
-            const answer = (): void => sendJsonError(res, STATUS_BY_CODE[code], code, end.cause === 'error' ? end.message : 'The request could not be completed.');
+            const answer = (): void => sendError(STATUS_BY_CODE[code], code, end.cause === 'error' ? end.message : 'The request could not be completed.');
             if (end.cause === 'error' && end.origin === 'local' && code === 'REMOTE_TOO_LARGE') refusedUploads.refuse(req, res, peerId, answer);
             else answer();
           },
@@ -235,11 +249,11 @@ export function createControllerProxyRoutes(options: ControllerProxyOptions): ex
       );
     } catch (error) {
       budget.release();
-      if (error instanceof RemoteLinkDownError) return sendJsonError(res, 503, 'REMOTE_LINK_DOWN', 'The relay link is not online.');
+      if (error instanceof RemoteLinkDownError) return sendError(503, 'REMOTE_LINK_DOWN', 'The relay link is not online.');
       // Only a target the mux cannot encode is the browser's fault; ids that ran out or a table that closed
       // mean the session has to be re-established, which the browser retries.
-      if (error instanceof MuxFrameError) return sendJsonError(res, 400, 'REMOTE_BAD_REQUEST', 'The request cannot be forwarded.');
-      return sendJsonError(res, 503, 'REMOTE_LINK_DOWN', 'The relay link is not online.');
+      if (error instanceof MuxFrameError) return sendError(400, 'REMOTE_BAD_REQUEST', 'The request cannot be forwarded.');
+      return sendError(503, 'REMOTE_LINK_DOWN', 'The relay link is not online.');
     }
     untrack = registry.trackConnection(peerId, connection);
 
@@ -274,10 +288,82 @@ export function createControllerProxyRoutes(options: ControllerProxyOptions): ex
     req.on('error', () => connection.close(0, 'request-error'));
   };
 
+  /** An Origin a tab may call from: the origin of this very page (same host) or `null` (a sandboxed frame). */
+  const originAllowed = (origin: string, host: string | undefined): boolean => {
+    if (origin === 'null') return true;
+    try {
+      return host !== undefined && new URL(origin).host === host;
+    } catch {
+      return false;
+    }
+  };
+
+  /**
+   * `/r/<peerId>/**` for an sdlc Host (the tab is the sdlc app, served on an opaque origin, so its calls are cross-origin
+   * by construction). Differences from a RemoteCLI Host, and nothing else: CORS for the page origin and `null` without
+   * credentials; token errors as `tab-token-expired|invalid` with a bare error body; the status check answered here in the
+   * sdlc shape; no route table (the Host applies its own): only a canonical path, an `api` first segment and a method
+   * from the list; a Host 403 passes through. The tab token never leaves this process and the browser's cookie session
+   * is never consulted.
+   */
+  const serveSdlc = (req: Request, res: Response, peerId: string): void => {
+    const origin = req.headers.origin;
+    if (origin !== undefined) {
+      if (typeof origin !== 'string' || !originAllowed(origin, req.headers.host)) {
+        sendJsonError(res, 403, 'bad-origin', 'Origin not allowed.', true);
+        return;
+      }
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Access-Control-Expose-Headers', CORS_EXPOSE_HEADERS);
+      res.setHeader('Vary', 'Origin');
+    }
+    if (req.method === 'OPTIONS') {
+      // A preflight carries no credentials by design; answered without a token it reveals nothing.
+      if (typeof origin !== 'string') return sendJsonError(res, 405, 'method-not-allowed', 'Method not allowed.', true);
+      res.setHeader('Access-Control-Allow-Methods', CORS_ALLOW_METHODS);
+      res.setHeader('Access-Control-Allow-Headers', CORS_ALLOW_HEADERS);
+      res.setHeader('Access-Control-Max-Age', '600');
+      res.setHeader('Cache-Control', 'no-store');
+      res.status(204).end();
+      return;
+    }
+
+    const auth = tabs.authenticate(bearerToken(req), peerId);
+    if (!auth.ok) {
+      const expired = auth.reason === 'expired';
+      sendJsonError(res, 401, expired ? 'tab-token-expired' : 'tab-token-invalid', expired ? 'The tab token expired.' : 'Invalid tab token.', true);
+      return;
+    }
+    const { identity } = { identity: auth.user };
+    const runtime = getSessionRuntime();
+    runtime.store.touch(identity.sessionId, req.get('user-agent'));
+    const releaseSession = runtime.connections.track(identity.sessionId, () => res.destroy());
+    res.once('close', releaseSession);
+    res.once('finish', releaseSession);
+    if (res.destroyed) return;
+
+    const raw = req.url;
+    if (req.method === 'GET' && raw.split('?', 1)[0] === '/api/auth/status') {
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({ role: 'controller', needsSetup: false, authenticated: true });
+      return;
+    }
+    const canonical = SDLC_METHODS.has(req.method) ? canonicalizeRequestTarget(raw) : null;
+    if (!canonical || !canonical.ok || canonical.canonical.segments[0] !== 'api') {
+      sendJsonError(res, 403, 'REMOTE_FORBIDDEN', 'This request is not available through Remote.', true);
+      return;
+    }
+    proxy(req, res, peerId, `${canonical.canonical.path}${canonical.canonical.query}`, false, true);
+  };
+
   router.use('/:peerId', (req, res) => {
     const { peerId } = req.params;
     if (!PEER_ID_PATTERN.test(peerId)) {
       res.status(404).json({ success: false, error: { code: 'REMOTE_PEER_NOT_FOUND', message: 'No such paired Host.' } });
+      return;
+    }
+    if (hostKindOf(peerId) === 'sdlc') {
+      serveSdlc(req, res, peerId);
       return;
     }
     // `req.url` is what follows `/r/<peerId>`: the path and query as the browser wrote them.

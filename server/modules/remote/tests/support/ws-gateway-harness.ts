@@ -8,6 +8,7 @@ import { getSessionRuntime } from '@/modules/auth/index.js';
  */
 
 
+import type { RemoteHostKind } from '@/shared/types.js';
 import { authenticateWebSocket, issueTabToken, onAuthEpochChange } from '@/modules/auth/index.js';
 import { createWebSocketServer } from '@/modules/websocket/index.js';
 
@@ -61,6 +62,8 @@ export type GatewayHarnessOptions = {
   receiveBudgets?: Partial<ReceiveBudgets>;
   /** Expiry (epoch ms) of the first pairing. */
   peerExpiresAt?: number;
+  /** What runs on the first pairing (default: a RemoteCLI Host). */
+  hostKind?: RemoteHostKind;
 };
 
 export const withGatewayHarness = async (options: GatewayHarnessOptions, run: (harness: GatewayHarness) => Promise<void>): Promise<void> =>
@@ -68,7 +71,7 @@ export const withGatewayHarness = async (options: GatewayHarnessOptions, run: (h
     const user = await createTestAccount('alice');
     const clock = createManualClock(Date.now());
     const store = createMemoryPairingStore(clock.now);
-    const peer = store.add({ role: 'controller', name: 'Host', expiresAt: options.peerExpiresAt ?? null });
+    const peer = store.add({ role: 'controller', name: 'Host', expiresAt: options.peerExpiresAt ?? null, hostKind: options.hostKind });
     const other = store.add({ role: 'controller', name: 'Other' });
     const link = createFakeLink('controller');
     if (options.online !== false) {
@@ -87,6 +90,7 @@ export const withGatewayHarness = async (options: GatewayHarnessOptions, run: (h
     const gateway = createRemoteWebSocketGateway({
       tabs,
       registry,
+      hostKindOf: registry.hostKindOf,
       shellMinIntervalMs: options.shellMinIntervalMs,
       shellMaxPending: options.shellMaxPending,
       receiveBudgetBytes: options.receiveBudgetBytes,
