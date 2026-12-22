@@ -4,7 +4,9 @@ import {
   parseHostPairing,
   parseHostPairingStart,
   parseJoinProgress,
+  parseHostCodeResult,
   parseJoinStart,
+  parseSdlcTabStatus,
   parseRelayConfig,
   parseRevokeResult,
   parseSasConfirmation,
@@ -17,6 +19,7 @@ import type {
   RemoteAuditQuery,
   RemoteHostPairing,
   RemoteHostPairingStart,
+  RemoteHostKind,
   RemoteJoinProgress,
   RemoteRelayConfig,
   RemoteSasConfirmation,
@@ -42,8 +45,13 @@ const remoteActions = {
   /** Read-only, no password: one page of the Host's audit log, newest first. */
   loadAudit: (query: RemoteAuditQuery = {}): Promise<RemoteApiResult<RemoteAuditPage>> =>
     readRemoteResult(() => api.remote.audit(query), parseRemoteAuditPage),
-  joinHost: (code: string, deviceName: string): Promise<RemoteApiResult<string>> =>
-    readRemoteResult(() => api.remote.joinPeer(code, deviceName), parseJoinStart),
+  joinHost: (code: string, deviceName: string, hostKind: RemoteHostKind = 'remotecli'): Promise<RemoteApiResult<string>> =>
+    readRemoteResult(() => api.remote.joinPeer(code, deviceName, hostKind), parseJoinStart),
+  /** Types the 6-digit code an sdlc Host shows; `attemptsLeft` is how many tries remain after a wrong one. */
+  confirmHostCode: (joinId: string, code: string): Promise<RemoteApiResult<{ ok: boolean; attemptsLeft: number | null }>> =>
+    readRemoteResult(() => api.remote.confirmJoinHostCode(joinId, code), parseHostCodeResult),
+  sdlcTabAvailable: (): Promise<RemoteApiResult<boolean>> =>
+    readRemoteResult(() => api.remote.sdlcTabStatus(), parseSdlcTabStatus),
   readJoin: (joinId: string): Promise<RemoteApiResult<RemoteJoinProgress>> =>
     readRemoteResult(() => api.remote.joinProgress(joinId), parseJoinProgress),
   forgetPeer: (peerId: string): Promise<RemoteApiResult<true>> =>

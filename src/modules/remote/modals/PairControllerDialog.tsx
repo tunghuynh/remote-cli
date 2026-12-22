@@ -7,18 +7,30 @@ import { RemoteModalFrame } from '@/modules/remote/modals/RemoteModalFrame';
 import { formatPairingCode, isPairingCodeComplete } from '@/modules/remote/utils/pairing-code';
 import { REMOTE_PEERS_POLL_INTERVAL_MS } from '@/shared/constants';
 import { Button, Input } from '@/shared/ui';
-import type { RemoteJoinProgress } from '@/shared/types';
+import type { RemoteHostKind, RemoteJoinProgress } from '@/shared/types';
 
 // contracts.md section 4: a device name is at most 32 characters of [A-Za-z0-9 ._-].
 const DEVICE_NAME_MAX_LENGTH = 32;
 const sanitizeDeviceName = (value: string): string =>
   value.replace(/[^A-Za-z0-9 ._-]/g, '').slice(0, DEVICE_NAME_MAX_LENGTH);
 
-type FailureKind = 'expired' | 'wrongCode' | 'full' | 'rejected' | 'generic';
+type FailureKind = 'expired' | 'wrongCode' | 'full' | 'rejected' | 'hostCodeRejected' | 'generic';
+
+const HOST_KIND_STORAGE_KEY = 'remote:pair-host-kind';
+const HOST_CODE_PATTERN = /^\d{6}$/;
+
+const readLastHostKind = (): RemoteHostKind => {
+  try {
+    return window.localStorage.getItem(HOST_KIND_STORAGE_KEY) === 'sdlc' ? 'sdlc' : 'remotecli';
+  } catch {
+    return 'remotecli';
+  }
+};
 
 // The server's reason is a free-form code; map the families of reasons the user can act on to a message of their own.
 const describeFailure = (reason: string | null): FailureKind => {
   const text = (reason ?? '').toLowerCase();
+  if (/host.?code/.test(text)) return 'hostCodeRejected';
   if (/expire/.test(text)) return 'expired';
   if (/full|max|limit/.test(text)) return 'full';
   if (/sas|reject|lock|attempt|denied/.test(text)) return 'rejected';
@@ -51,6 +63,12 @@ export function PairControllerDialog({ onClose, onPaired }: PairControllerDialog
   const [progress, setProgress] = useState<RemoteJoinProgress | null>(null);
   // Why the server refused the code outright, shown on the form.
   const [formFailure, setFormFailure] = useState<FailureKind | null>(null);
+  // Which product the Host runs; an sdlc Host adds a second code to type here.
+  const [hostKind, setHostKind] = useState<RemoteHostKind>(readLastHostKind);
+  // The 6-digit code an sdlc Host shows, typed while the join is awaiting it.
+  const [hostCode, setHostCode] = useState('');
+  const [hostCodeWrong, setHostCodeWrong] = useState(false);
+  const [isSubmittingHostCode, setIsSubmittingHostCode] = useState(false);
   // Blocks a second submit while the join request is in flight.
   const [isStarting, setIsStarting] = useState(false);
 
@@ -77,7 +95,7 @@ export function PairControllerDialog({ onClose, onPaired }: PairControllerDialog
         if (result.data.state === 'failed') return;
       } else if (result.status === 404 || result.status === 410) {
         // The server no longer knows this join: nothing more will happen.
-        setProgress({ state: 'failed', sas: null, peerId: null, failure: null });
+        setProgress({ state: 'failed', sas: null, peerId: null, failure: null, attemptsLeft: null });
         return;
       }
       timer = setTimeout(() => void follow(), REMOTE_PEERS_POLL_INTERVAL_MS);
@@ -94,8 +112,15 @@ export function PairControllerDialog({ onClose, onPaired }: PairControllerDialog
     event.preventDefault();
     if (!isPairingCodeComplete(code) || deviceName.trim() === '' || isStarting) return;
     setFormFailure(null);
+    try {
+      window.localStorage.setItem(HOST_KIND_STORAGE_KEY, hostKind);
+    } catch {
+      // Remembering the choice is a convenience only.
+    }
+    setHostCode('');
+    setHostCodeWrong(false);
     setIsStarting(true);
-    const result = await remote.joinHost(code, deviceName.trim());
+    const result = await remote.joinHost(code, deviceName.trim(), hostKind);
     setIsStarting(false);
     if (result.ok) {
       setProgress(null);
@@ -105,7 +130,20 @@ export function PairControllerDialog({ onClose, onPaired }: PairControllerDialog
     }
   };
 
+  const handleHostCode = async (event: FormEvent) => {
+    event.preventDefault();
+    if (joinId === null || !HOST_CODE_PATTERN.test(hostCode) || isSubmittingHostCode) return;
+    setIsSubmittingHostCode(true);
+    const result = await remote.confirmHostCode(joinId, hostCode);
+    setIsSubmittingHostCode(false);
+    setHostCode('');
+    // A correct code moves the join on; the polling above shows the result. A wrong one keeps asking until the Host aborts.
+    setHostCodeWrong(!(result.ok && result.data.ok));
+  };
+
   const resetToForm = () => {
+    setHostCode('');
+    setHostCodeWrong(false);
     setJoinId(null);
     setProgress(null);
     setFormFailure(null);
@@ -135,6 +173,24 @@ export function PairControllerDialog({ onClose, onPaired }: PairControllerDialog
           />
           <p className="text-xs text-muted-foreground">{t('pairController.codeHelp')}</p>
         </div>
+        <fieldset className="space-y-1.5">
+          <legend className="text-sm font-medium text-foreground">{t('pairController.hostKindLabel')}</legend>
+          <div className="flex gap-4">
+            {(['remotecli', 'sdlc'] as const).map((kind) => (
+              <label key={kind} className="flex items-center gap-2 text-sm text-foreground">
+                <input
+                  type="radio"
+                  name="remote-pair-host-kind"
+                  value={kind}
+                  checked={hostKind === kind}
+                  onChange={() => setHostKind(kind)}
+                />
+                {t(`pairController.hostKind.${kind}`)}
+              </label>
+            ))}
+          </div>
+          <p className="text-xs text-muted-foreground">{t('pairController.hostKindHelp')}</p>
+        </fieldset>
         <div className="space-y-1.5">
           <label htmlFor="remote-pair-device-name" className="text-sm font-medium text-foreground">
             {t('pairController.deviceNameLabel')}
@@ -170,7 +226,34 @@ export function PairControllerDialog({ onClose, onPaired }: PairControllerDialog
         {failed && (
           <p role="alert" className="text-sm text-destructive">
             {t(`pairController.failure.${describeFailure(progress?.failure ?? null)}`)}
+            {hostKind === 'sdlc' && ` ${t('pairController.hostKindRetryHint')}`}
           </p>
+        )}
+        {!done && !failed && progress?.state === 'awaiting-host-code' && (
+          <form onSubmit={handleHostCode} className="space-y-2">
+            <label htmlFor="remote-pair-host-code" className="text-sm font-medium text-foreground">
+              {t('pairController.hostCodeLabel')}
+            </label>
+            <Input
+              id="remote-pair-host-code"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              autoFocus
+              maxLength={6}
+              className="font-mono tracking-widest"
+              value={hostCode}
+              onChange={(event) => setHostCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
+            />
+            <p className="text-xs text-muted-foreground">{t('pairController.hostCodeHelp')}</p>
+            {hostCodeWrong && (
+              <p role="alert" className="text-sm text-destructive">
+                {t('pairController.hostCodeWrong', { count: progress.attemptsLeft ?? 0 })}
+              </p>
+            )}
+            <Button type="submit" disabled={!HOST_CODE_PATTERN.test(hostCode) || isSubmittingHostCode}>
+              {t('pairController.hostCodeSubmit')}
+            </Button>
+          </form>
         )}
         {!done && !failed && progress?.sas && (
           <div className="space-y-2">
@@ -184,7 +267,7 @@ export function PairControllerDialog({ onClose, onPaired }: PairControllerDialog
             <p className="text-sm text-muted-foreground">{t('pairController.waitingHost')}</p>
           </div>
         )}
-        {!done && !failed && !progress?.sas && (
+        {!done && !failed && !progress?.sas && progress?.state !== 'awaiting-host-code' && (
           <p className="text-sm text-muted-foreground">{t('pairController.joining')}</p>
         )}
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">

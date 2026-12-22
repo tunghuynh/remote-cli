@@ -1,14 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { useTranslation } from 'react-i18next';
+
+import { useRemoteApi } from '@/modules/remote/hooks/useRemoteApi';
 import { REMOTE_FRAME_REISSUE_MIN_INTERVAL_MS } from '@/shared/constants';
 import { createTabBridge } from '@/modules/remote/utils/tab-bridge';
 import type { TabBridge } from '@/modules/remote/utils/tab-bridge';
-import type { RemoteTabTokenGrant } from '@/shared/types';
+import type { RemoteHostKind, RemoteTabTokenGrant } from '@/shared/types';
 
 // allow-same-origin is included to support WebKit/Safari engines (such as mobile iOS browsers)
 // where an opaque origin breaks fetch/CSP requests to the host endpoints.
 // In-tab memory storage shim isolates tab storage from the Controller page.
 const SANDBOX = 'allow-scripts allow-same-origin allow-forms allow-popups allow-downloads allow-modals';
+
+// The sdlc tab bundle is served from this same origin, so it must stay opaque: no allow-same-origin.
+// Its requests carry the tab token through the page-side bridge and reach the Controller as CORS calls.
+const SDLC_SANDBOX =
+  'allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals';
+const SDLC_PEER_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
 /** 16 random bytes as 32 hex characters: the one-time value that ties a `ready` message to this load of the frame. */
 const createNonce = (): string => {
@@ -21,6 +30,8 @@ type RemoteTabFrameProps = {
   peerId: string;
   /** Host name, for the frame's accessible title. */
   name: string;
+  /** `sdlc` opens the separate tab bundle in an opaque-origin frame. */
+  hostKind?: RemoteHostKind;
   /** The tab is not in front; the frame stays mounted and keeps its state. */
   hidden: boolean;
   requestTabToken: (peerId: string) => Promise<RemoteTabTokenGrant>;
@@ -35,8 +46,22 @@ type RemoteTabFrameProps = {
  * the iframe element so the new document is guaranteed to boot from scratch.
  * Used by RemoteTabsShell.
  */
-export function RemoteTabFrame({ peerId, name, hidden, requestTabToken, onPending }: RemoteTabFrameProps) {
+export function RemoteTabFrame({ peerId, name, hostKind = 'remotecli', hidden, requestTabToken, onPending }: RemoteTabFrameProps) {
+  const { t } = useTranslation('remote');
+  const remote = useRemoteApi();
   const [nonce, setNonce] = useState(createNonce);
+  // Only an sdlc tab needs the extra bundle; null while unknown, so the frame is not held back.
+  const [sdlcBundleMissing, setSdlcBundleMissing] = useState(false);
+  useEffect(() => {
+    if (hostKind !== 'sdlc') return undefined;
+    let stopped = false;
+    void remote.sdlcTabAvailable().then((result) => {
+      if (!stopped && result.ok && !result.data) setSdlcBundleMissing(true);
+    });
+    return () => {
+      stopped = true;
+    };
+  }, [hostKind, remote]);
   const frameRef = useRef<HTMLIFrameElement>(null);
   const bridgeRef = useRef<TabBridge | null>(null);
   const lastReissueAt = useRef(Number.NEGATIVE_INFINITY);
@@ -88,14 +113,26 @@ export function RemoteTabFrame({ peerId, name, hidden, requestTabToken, onPendin
     }, wait);
   }, []);
 
+  if (hostKind === 'sdlc' && !SDLC_PEER_ID.test(peerId)) return null;
+
+  if (sdlcBundleMissing) {
+    return (
+      <div className={hidden ? 'hidden' : 'flex min-h-0 flex-1 items-center justify-center p-6'} data-remote-pane={peerId}>
+        <p role="status" className="max-w-sm text-center text-sm text-muted-foreground">
+          {t('tabs.sdlcUnavailable')}
+        </p>
+      </div>
+    );
+  }
+
   return (
     <div className={hidden ? 'hidden' : 'relative min-h-0 flex-1'} data-remote-pane={peerId}>
       <iframe
         key={nonce}
         ref={frameRef}
         title={name}
-        src={`/?target=${peerId}#n=${nonce}`}
-        sandbox={SANDBOX}
+        src={hostKind === 'sdlc' ? `/sdlc-tab/?target=${encodeURIComponent(peerId)}#n=${nonce}` : `/?target=${peerId}#n=${nonce}`}
+        sandbox={hostKind === 'sdlc' ? SDLC_SANDBOX : SANDBOX}
         allow="clipboard-write; clipboard-read"
         referrerPolicy="no-referrer"
         onLoad={handleLoad}

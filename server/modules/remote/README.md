@@ -135,6 +135,16 @@ If the browser sends no Fetch Metadata with it, the proxy answers `400 HTML_PREV
 
 ---
 
+## Controlling an sdlc Host
+
+A pairing has a `hostKind` (`remotecli` by default, or `sdlc`), chosen in the pair dialog. A `remotecli` Host behaves exactly as before; the differences below apply to `sdlc` only.
+
+- **Pairing:** the transcript also covers both device names, and the Host shows a 6-digit confirmation code the user types on the Controller (`POST /api/remote/peers/join/:joinId/host-code`, three tries, then ABORT code 5 `host-code-rejected`). The wrong kind makes the verification codes disagree.
+- **Proxy:** the API is forwarded without the route table (first segment `api`, methods GET/HEAD/POST/PUT/PATCH/DELETE); errors are the bare `{error:{code,message}}` shape with `tab-token-expired|invalid`; a Host 403 passes through, a Host 401 becomes 502 `REMOTE_UPSTREAM_AUTH`; CORS answers `null` and same-host origins without credentials; `/api/auth/status` is answered locally.
+- **WebSocket:** `/ws` and `/shell` keep the `ticket` (and `cols`/`rows`) query and check the Origin.
+- **Tab:** the page is the sdlc tab bundle (built with `npm run build:tab-bundle` in the sdlc repo, base `/sdlc-tab/`). Install it by setting `REMOTECLI_SDLC_TAB_DIR` to the bundle directory; `/sdlc-tab/` serves it only to iframe loads (`Sec-Fetch-Dest: iframe`, so Safari older than 16.4 gets a 404), with a CSP that limits `connect-src` to this host. The frame sandbox has no `allow-same-origin`.
+- **Out of scope:** push notifications from sdlc Hosts.
+
 ## Gotchas
 
 1. **Do not change the `cors()` mount in `server/index.ts`.** `app.use('/r', cors({ exposedHeaders: [...] }))` sends `Access-Control-Allow-Origin: *` and no `Access-Control-Allow-Credentials`. Keep it that way. The preview frame load is the only request under `/r/` that a cookie authenticates.

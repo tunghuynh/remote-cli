@@ -20,6 +20,7 @@ let api: ReturnType<typeof installFakeRemoteApi>;
 let progress: Record<string, unknown>;
 
 beforeEach(() => {
+  window.localStorage.clear();
   vi.useFakeTimers();
   progress = { state: 'connecting' };
   api = installFakeRemoteApi({
@@ -71,7 +72,7 @@ test('joining sends the normalised code and the chosen browser name', async () =
   fireEvent.click(join());
   await settle();
 
-  assert.deepEqual(api.to('POST', JOIN)[0]?.body, { code: 'ABCD-1234', deviceName: 'Work laptop' });
+  assert.deepEqual(api.to('POST', JOIN)[0]?.body, { code: 'ABCD-1234', deviceName: 'Work laptop', hostKind: 'remotecli' });
   assert.ok(screen.getByText('Connecting to the Host…'));
 });
 
@@ -161,4 +162,37 @@ test('Escape closes the dialog and unmounting it stops asking about the join', a
   const asked = api.to('GET', PROGRESS).length;
   await settle(10_000);
   assert.equal(api.to('GET', PROGRESS).length, asked);
+});
+
+test('choosing an sdlc Host sends hostKind sdlc and remembers the choice', async () => {
+  const { code, join } = setup();
+  fireEvent.click(screen.getByLabelText('sdlc'));
+  fireEvent.change(code, { target: { value: 'abcd1234' } });
+  fireEvent.click(join());
+  await settle();
+
+  const sent = api.to('POST', JOIN)[0]?.body as { hostKind: string } | undefined;
+  assert.equal(sent?.hostKind, 'sdlc');
+  assert.equal(window.localStorage.getItem('remote:pair-host-kind'), 'sdlc');
+});
+
+test('an sdlc Host asks for its 6-digit code and a wrong one shows the tries left', async () => {
+  api = installFakeRemoteApi({
+    [`POST ${JOIN}`]: reply({ joinId: 'join_1' }),
+    [`GET ${PROGRESS}`]: () => reply(progress),
+    [`POST ${PROGRESS}/host-code`]: reply({ ok: false, attemptsLeft: 2 }),
+  });
+  await submitCode();
+  progress = { state: 'awaiting-host-code', attemptsLeft: 3 };
+  await settle(2100);
+
+  const input = screen.getByLabelText('Code shown on the Host') as HTMLInputElement;
+  fireEvent.change(input, { target: { value: '12ab34' } });
+  assert.equal(input.value, '1234');
+  fireEvent.change(input, { target: { value: '123456' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+  await settle();
+
+  assert.deepEqual(api.to('POST', `${PROGRESS}/host-code`)[0]?.body, { code: '123456' });
+  assert.ok(screen.getByRole('alert'));
 });

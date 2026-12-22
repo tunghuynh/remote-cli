@@ -27,6 +27,7 @@ const peer = (
   alias,
   state,
   lastConnectedAt,
+  hostKind: 'remotecli',
 });
 
 afterEach(() => {
