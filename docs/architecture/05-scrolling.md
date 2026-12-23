@@ -52,9 +52,8 @@ written from five places coordinated by refs and timers rather than by one owner
    list, `topLoadLockRef` and `wasNearTopRef`. A session change clears or re-arms all five
    in one effect.
 8. **Row geometry does not change behind the user's back.** Lazy rows keep their measured
-   height when their content unmounts, React keys are derived from intrinsic message fields
-   rather than object identity, and `contain-intrinsic-size: auto` lets the browser
-   remember each row's last rendered size.
+   height when their content unmounts, and React keys are derived from intrinsic message
+   fields rather than object identity.
 
 ## The pieces
 
@@ -457,17 +456,17 @@ Three details exist purely to protect the scroll position:
 Rows never yet measured fall back to `ESTIMATED_ROW_HEIGHT_PX = 100` and rely on the
 browser's own scroll anchoring while they settle.
 
-CSS does a second pass of the same idea in `src/index.css`:
+CSS containment in `src/index.css` keeps a change inside one row from laying out the others:
 
 ```css
 .chat-messages-pane { contain: layout style paint; }
-.chat-message { contain: layout style paint; content-visibility: auto; contain-intrinsic-size: auto 180px; }
-.chat-message.assistant { contain-intrinsic-size: auto 240px; }
-.chat-message.user, .chat-message.tool, .chat-message.error { contain-intrinsic-size: auto 96px; }
+.chat-message { contain: layout style paint; }
 ```
 
-The `auto` keyword in `contain-intrinsic-size` makes the browser remember each row's last
-rendered size, so skipping an off-screen row's rendering does not resize it.
+Rows carry no `content-visibility: auto`, on purpose. `LazyMessageRow` already unmounts what is
+far away, and on an iPhone (WebKit, in a Remote tab) skipping rows only postponed a layout that
+never finished from the first frame to the moment the rows came near the viewport. The cause and
+the fix are in [tool views](./06-tool-view.md): collapsed sections render no body.
 
 The repo **never sets `overflow-anchor`**, so the browser default (`auto`) stays in effect
 for everything the JS does not explicitly restore — which is what absorbs a tool card
@@ -546,11 +545,6 @@ a scroll event.
   few dozen mounted rows instead of ~1 GB with seven thousand. Every geometry guarantee in
   `LazyMessageRow` — measure-before-unmount, permanent wrapper, zero-rect filter — exists to
   make that trade invisible.
-- **`content-visibility: auto` is overridden for exports.**
-  `src/modules/chat/export/buildTranscriptHtml.tsx` emits
-  `.chat-message { content-visibility: visible !important; contain-intrinsic-size: auto !important; }`
-  with the comment "off-screen skipping is a scrolling optimisation; in a printed document it
-  leaves blank pages."
 - **Where `IntersectionObserver` does not exist (jsdom), every row stays mounted.**
   `useLazyRowObserver` returns `null` and `LazyMessageRow` treats that as "always mounted".
   Tests that need the lazy path install a stub observer and drive it by hand.
@@ -566,7 +560,7 @@ a scroll event.
 | `getIntrinsicMessageKey` or the key map in `ChatMessagesPane` | The prepend restore needs the anchor element to survive; unstable keys remount rows and drop it to the height-delta fallback. |
 | `LazyMessageRow` placeholder height, the `.chat-message` class placement, or the 1200 px observer margin | Prepend anchor scan, search-jump row lookup, and `lazyMessageRow.test.tsx`. |
 | `SEARCH_SCROLL_RETRIES`, the retry delay, or `findRenderedMessageElement` | The cross-session cancellation test and `searchTargetLocator.test.ts`; `allowNearest` must stay on the final attempt only. |
-| `.chat-message` containment or `content-visibility` | The export override in `buildTranscriptHtml.tsx` mirrors these declarations. |
+| `.chat-message` styles | `buildTranscriptHtml.tsx` embeds them in every export. Anything that skips off-screen rendering needs an override there, or a printed document gets blank pages. |
 | Session load or pagination in `useChatSessionState.ts` | `pendingScrollRestoreRef`, `pendingInitialScrollRef`, `searchScrollActiveRef`, `topLoadLockRef` and `wasNearTopRef` are all handled by the session-change effect — see [the message store](./04-message-store-and-lazy-loading.md). |
 | Composer send or the activity indicator | `handleSubmit` forces `isUserScrolledUp` false and scrolls unconditionally at +100 ms; the indicator changes the pane's padding without a scroll event. |
 | Tool card expand/collapse | Nothing scrolls today — see [tool views](./06-tool-view.md). Adding a `scrollIntoView` there adds a sixth writer with no claim ref. |

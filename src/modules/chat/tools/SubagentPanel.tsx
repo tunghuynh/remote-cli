@@ -76,9 +76,9 @@ const STATUS_STYLES: Record<SubagentInfo['status'], string> = {
  * subagent — Claude's `Agent`/`Task` and Codex's `spawn_agent` both normalize
  * to the same shape, so both render through this one panel.
  *
- * The timeline is mounted only while the panel is open. The shared Collapsible
- * keeps its children mounted when closed, which for an agent that ran a
- * hundred tools would mean a hundred tool renderers on a collapsed row.
+ * The timeline is mounted only while the panel is open: for an agent that ran
+ * a hundred tools, anything else would mean a hundred tool renderers on a
+ * collapsed row.
  */
 export const SubagentPanel = memo(({
   toolInput,

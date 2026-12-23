@@ -38,8 +38,8 @@ on a 29k-row session costs ~112 MB instead of ~1 GB.
    [the realtime stream](./02-realtime-stream.md).
 6. **The render list is narrowed three times, and none of them is virtualization.**
    `visibleMessages` is a tail slice of `chatMessages` (100 rows by default); each surviving
-   row mounts its content only near the viewport; and each *mounted* row still skips layout
-   and paint off-screen via `content-visibility: auto`. Every row keeps a DOM node throughout.
+   row mounts its content only near the viewport; and a collapsed section inside a *mounted*
+   row renders no body until it is opened. Every row keeps a DOM node throughout.
 7. **A row's wrapper element never unmounts.** It carries `data-message-timestamp` whenever
    the row has a timestamp, so a search jump can find and scroll to a row whose content is
    still a placeholder. Scroll *anchor restore* is different — it selects `.chat-message`,
@@ -447,11 +447,10 @@ IntersectionObserver does not exist"*. Three more cover the band edge: an empty 
 as a 0px placeholder, and neither an empty row nor a fractional-height row flickers there.
 
 This layers on top of CSS containment, not instead of it: `.chat-message` in `src/index.css`
-carries `contain: layout style paint` and `content-visibility: auto` with
-`contain-intrinsic-size: auto 180px` — 240px for assistant rows, 96px for user, tool and error
-rows — which lets a *mounted* off-screen row skip layout, paint and style. Note that
-`.chat-message` is on the row's content, not on `LazyMessageRow`'s wrapper: an unmounted row
-is a bare sized `div`, so it costs nothing to skip either way.
+carries `contain: layout style paint`, so a change inside one row does not lay out the others.
+`.chat-message` is on the row's content, not on `LazyMessageRow`'s wrapper: an unmounted row is
+a bare sized `div`. Rows deliberately do not use `content-visibility: auto` — see
+[scrolling](./05-scrolling.md).
 
 ---
 
@@ -497,20 +496,18 @@ revised in `8622d228` (`git show 8622d228:docs/architecture/virtualized-lists-as
 and superseded by this document. Its verdict was *no for the sidebar, not yet for the chat*.
 The reasoning worth keeping:
 
-1. **The list is already bounded twice** — a 100-row tail window plus
-   `content-visibility: auto`, which is the browser's native version of what windowing buys.
-   Now three times, with `LazyMessageRow`.
+1. **The list is already bounded twice** — a 100-row tail window plus `LazyMessageRow`, which
+   keeps content mounted only near the viewport.
 2. **The scroll machinery reads the DOM.** Anchor restore does
    `querySelectorAll('.chat-message')` + `getBoundingClientRect`, then checks
    `anchor.isConnected` and falls back to a `scrollHeight` delta. A virtualizer unmounts that
    node by design and turns `scrollHeight` into a synthetic spacer. Search jumps do the same
    through `[data-message-timestamp]`.
-3. **Ctrl+F and cross-message selection would narrow to the viewport.** `content-visibility`
-   subtrees are reachable by find-in-page in Chromium, Firefox and Safari; unmounted DOM is
-   not. The assessment was careful about the size of this loss: the reachable range would go
-   from the ~100-message window to roughly the viewport, not from "the whole transcript".
-   `LazyMessageRow` pays a smaller version of the same price, and only for rows more than
-   `LAZY_ROW_VIEWPORT_MARGIN_PX` away.
+3. **Ctrl+F and cross-message selection would narrow to the viewport.** Find-in-page cannot
+   reach unmounted DOM. The assessment was careful about the size of this loss: the reachable
+   range would go from the ~100-message window to roughly the viewport, not from "the whole
+   transcript". `LazyMessageRow` pays a smaller version of the same price, and only for rows
+   more than `LAZY_ROW_VIEWPORT_MARGIN_PX` away.
 4. **The keys are not ready.** `getIntrinsicMessageKey` falls back to a
    `type-timestamp-toolName-content` hash for most rows, and the collision disambiguator
    counts occurrences over *this render's window* — so a prepend can change a row's key. A

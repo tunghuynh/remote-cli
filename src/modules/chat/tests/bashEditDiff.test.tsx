@@ -72,15 +72,26 @@ const ONLY_TOO_LARGE = {
 
 const NO_DIFF = { stdout: 'hello', stderr: '', interrupted: false, isImage: false, noOutputExpected: false };
 
+// Collapsed sections render no body, so the tests that read a file block's lines open every
+// section first, as a reader would; `expand: false` leaves them as they first appear.
+const expandAll = (container: HTMLElement) => {
+  for (let pass = 0; pass < 3; pass += 1) {
+    const closed = Array.from(container.querySelectorAll<HTMLButtonElement>('button[aria-expanded="false"]'));
+    if (closed.length === 0) return;
+    closed.forEach((trigger) => fireEvent.click(trigger));
+  }
+};
+
 const renderBash = (
   toolUseResult: unknown,
   {
     command = "sed -i 's/two/TWO/' g.txt",
     onFileOpen,
     projectRoot,
-  }: { command?: string; onFileOpen?: (path: string) => void; projectRoot?: string } = {},
-) =>
-  render(
+    expand = true,
+  }: { command?: string; onFileOpen?: (path: string) => void; projectRoot?: string; expand?: boolean } = {},
+) => {
+  const result = render(
     <ToolRenderer
       toolName="Bash"
       toolInput={JSON.stringify({ command })}
@@ -91,6 +102,9 @@ const renderBash = (
       selectedProject={projectRoot ? { projectId: 'p1', displayName: 'repo', fullPath: projectRoot } : null}
     />,
   );
+  if (expand) expandAll(result.container);
+  return result;
+};
 
 const textOf = (toolUseResult: unknown) => renderBash(toolUseResult).container.textContent ?? '';
 
@@ -167,7 +181,7 @@ describe('what a Bash command changed', () => {
   });
 
   it('keeps every file block collapsed until it is opened, like an Edit row', () => {
-    const { container } = renderBash(CREATED_AND_DELETED);
+    const { container } = renderBash(CREATED_AND_DELETED, { expand: false });
     const sections = fileSections(container);
 
     expect(sections).toHaveLength(3);
@@ -420,6 +434,7 @@ describe('a live Bash result reaching the transcript', () => {
         <MessageComponent message={message} prevMessage={null} createDiff={() => []} provider="claude" />
       </UiPreferencesProvider>,
     );
+    expandAll(container);
 
     expect(container.textContent).toContain("sed -i 's/two/TWO/' g.txt");
     expect(diffLineTexts(container)).toContain('+TWO');

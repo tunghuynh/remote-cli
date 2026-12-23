@@ -162,7 +162,8 @@ layout of its own — it only adds the hover copy button.
 ### The collapsible pattern
 
 `CollapsibleDisplay` wraps `CollapsibleSection` — a `Collapsible` whose header goes sticky
-while open — inside a `border-l-2` coloured by `getToolCategory(toolName)`:
+while open and whose body is rendered only while open — inside a `border-l-2` coloured by
+`getToolCategory(toolName)`:
 
 | Category | Tools | Border |
 | --- | --- | --- |
@@ -543,10 +544,16 @@ memoized, and four with no other reason to know exports exist.
   for `MessageComponent`, but `ToolRenderer` now imports each sibling by direct path
   instead of back through the barrel, and the `ContentRenderers/` and
   `InteractiveRenderers/` barrels that made the cycle possible are gone.
-- **`SubagentPanel` does not use the shared `Collapsible`.** That primitive keeps children
-  mounted while closed; for an agent that ran a hundred tools that is a hundred tool
-  renderers behind a collapsed header. The timeline mounts only while open, in pages of 25
-  (commit `7113270e`).
+- **A closed `CollapsibleContent` renders no body.** It used to hide the body in a `0fr` grid
+  row, which the browser still lays out in full, so a transcript carried the output of every
+  collapsed tool call. On an iPhone (WebKit, in a Remote tab) laying out such a transcript never
+  finished and the page froze. The body now mounts when the section opens and stays 250 ms after
+  it closes, so the closing animation has something to shrink. State kept inside a body, such as
+  a nested open section, resets when it closes, and a test that reads a body must open the
+  section first (`collapsibleContent.test.tsx`).
+- **`SubagentPanel` does not use the shared `Collapsible`.** Its timeline mounts only while
+  open and in pages of 25, so an agent that ran a hundred tools does not put a hundred tool
+  renderers behind a collapsed header (commit `7113270e`).
 - **A running subagent's rows used to render as the session's own calls** and jump inside
   the panel only after a refresh. They are now folded live by `parentToolUseId`, with the
   longer of the live and server timelines winning a mid-run history refresh (commit

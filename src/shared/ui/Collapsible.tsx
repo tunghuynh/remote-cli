@@ -78,10 +78,33 @@ export const CollapsibleTrigger = React.forwardRef<HTMLButtonElement, React.Butt
 );
 CollapsibleTrigger.displayName = 'CollapsibleTrigger';
 
-/** Body slot of Collapsible, used by the chat module and the shared Reasoning primitive. */
+/** How long closed content stays mounted so the closing animation has something to shrink. */
+const CLOSE_ANIMATION_MS = 250;
+
+/**
+ * Body slot of Collapsible, used by the chat module and the shared Reasoning primitive.
+ *
+ * Closed content is not rendered. A 0fr row only hides its content: the browser still lays all of it
+ * out, so a transcript carried the full output of every collapsed tool call, and on iOS WebKit (in
+ * the Remote tab frame) laying such a transcript out never finished. Content mounts when the section
+ * opens and stays for the length of the closing animation.
+ */
 export const CollapsibleContent = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
   ({ className, children, ...props }, ref) => {
     const { open } = useCollapsible();
+    // Closing keeps the content for one animation; derived during render so the close and the
+    // animation start in the same commit.
+    const [previousOpen, setPreviousOpen] = React.useState(open);
+    const [closing, setClosing] = React.useState(false);
+    if (previousOpen !== open) {
+      setPreviousOpen(open);
+      setClosing(!open);
+    }
+    React.useEffect(() => {
+      if (!closing) return undefined;
+      const timer = setTimeout(() => setClosing(false), CLOSE_ANIMATION_MS);
+      return () => clearTimeout(timer);
+    }, [closing]);
 
     return (
       <div
@@ -95,7 +118,7 @@ export const CollapsibleContent = React.forwardRef<HTMLDivElement, React.HTMLAtt
         {...props}
       >
         <div className="overflow-hidden">
-          {children}
+          {open || closing ? children : null}
         </div>
       </div>
     );
