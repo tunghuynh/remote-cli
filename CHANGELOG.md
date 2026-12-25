@@ -3,6 +3,32 @@
 All notable changes to RemoteCLI will be documented in this file.
 
 
+## [1.3.8](https://github.com/tunghuynh/remote-cli/compare/v1.3.7...v1.3.8) (2026-12-25)
+
+### New Features
+
+* **chat:** send a message into the running turn instead of queueing it ([861186a](https://github.com/tunghuynh/remote-cli/commit/861186a747cdc212038a13805d7b67136e774ca4))
+* **files:** open the file menu on touch devices ([62749c5](https://github.com/tunghuynh/remote-cli/commit/62749c5aa8f521171155837488970664e72f742e))
+* **remote:** choose the Host product and open an sdlc Host in its own tab ([183ae0a](https://github.com/tunghuynh/remote-cli/commit/183ae0ac519074929df25b8200e9f11e53997840))
+* **remote:** pair with an sdlc Host (device-name transcript, Host code, host_kind) ([07f9042](https://github.com/tunghuynh/remote-cli/commit/07f9042cf74ab48d3210c5bd8c329f2c8a45de1b))
+* **remote:** proxy and serve the tab of an sdlc Host ([3f68361](https://github.com/tunghuynh/remote-cli/commit/3f683617e72439abebe6107dc2a9987c510efd8f))
+* **sidebar:** show the version line in the mobile sidebar footer ([0e1aa69](https://github.com/tunghuynh/remote-cli/commit/0e1aa693cb09325a6cb85193c3733d3883d38d5b))
+
+### Bug Fixes
+
+* **chat:** stop large conversations freezing a Remote tab on iPhone ([b51c7a7](https://github.com/tunghuynh/remote-cli/commit/b51c7a7f96d4a28542627a09f328577ff58c565b))
+* **providers:** stop showing finished background commands as running ([#64](https://github.com/tunghuynh/remote-cli/issues/64)) ([97a65bf](https://github.com/tunghuynh/remote-cli/commit/97a65bf8a2e80d07a509636a973f061619f1a732))
+* **sessions:** show the provider's own title in the session list ([ee6b155](https://github.com/tunghuynh/remote-cli/commit/ee6b155e17482c7ae1afe43611836ab04e55a11c))
+
+### Maintenance
+
+* **release:** v1.3.8-beta ([7d70596](https://github.com/tunghuynh/remote-cli/commit/7d7059647cb6442ec4dbfadd8134885907aa0f45))
+* **release:** v1.3.8-beta-2 ([b40cec2](https://github.com/tunghuynh/remote-cli/commit/b40cec2209d222a5b9eddc756ce5e9bb7a9c1761))
+
+### Tests
+
+* **chat:** cover the mid-turn answer frames in the realtime ingestion ([e0f5320](https://github.com/tunghuynh/remote-cli/commit/e0f53201db0f46b3359db460d944cba57023d53d))
+
 ## [1.3.8-beta-2](https://github.com/tunghuynh/remote-cli/compare/v1.3.8-beta...v1.3.8-beta-2) (2026-12-22)
 
 ### New Features
