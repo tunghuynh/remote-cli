@@ -29,7 +29,7 @@ vi.mock('@/modules/remote/utils/tab-bridge', () => ({
 
 const { RemoteTabsShell } = await import('@/modules/remote/RemoteTabsShell');
 
-const peer = (peerId: string, name: string): RemotePeer => ({ peerId, name, alias: null, state: 'online', lastConnectedAt: null });
+const peer = (peerId: string, name: string): RemotePeer => ({ peerId, name, alias: null, state: 'online', lastConnectedAt: null, hostKind: 'remotecli' });
 
 beforeEach(() => {
   clearSelectedRemoteTab();

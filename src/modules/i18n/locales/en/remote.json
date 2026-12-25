@@ -7,7 +7,8 @@
       "replaced": "This Host is now controlled from another browser. Reconnect to take over again.",
       "locked": "The Host is locked. Unlock it on the Host to continue.",
       "expired": "This pairing has expired. Pair the Host again to continue."
-    }
+    },
+    "sdlcUnavailable": "This server has no tab bundle for sdlc Hosts. Ask the administrator to set REMOTECLI_SDLC_TAB_DIR."
   },
   "target": {
     "dismiss": "Dismiss",
@@ -194,8 +195,21 @@
       "wrongCode": "That pairing code was not recognised. Check it and try again.",
       "full": "The Host already has the maximum number of pairings.",
       "rejected": "The Host did not accept the verification code. Start again with a new code.",
-      "generic": "Pairing failed. Try again with a new code."
-    }
+      "generic": "Pairing failed. Try again with a new code.",
+      "hostCodeRejected": "The confirmation code was wrong too many times. Start again."
+    },
+    "hostKindLabel": "Host product",
+    "hostKind": {
+      "remotecli": "RemoteCLI",
+      "sdlc": "sdlc"
+    },
+    "hostKindHelp": "Choose what the Host runs. A wrong choice makes the verification codes disagree.",
+    "hostKindRetryHint": "Check that the Host product is the right one.",
+    "hostCodeLabel": "Code shown on the Host",
+    "hostCodeHelp": "Type the 6-digit confirmation code the sdlc Host shows.",
+    "hostCodeWrong_one": "That code is wrong. {{count}} try left.",
+    "hostCodeWrong_other": "That code is wrong. {{count}} tries left.",
+    "hostCodeSubmit": "Confirm"
   },
   "peers": {
     "title": "Paired Hosts",
@@ -223,7 +237,8 @@
       "replaced": "Replaced",
       "revoked": "Revoked",
       "expired": "Expired"
-    }
+    },
+    "sdlcBadge": "sdlc"
   },
   "reauth": {
     "passwordLabel": "Account password",

@@ -133,6 +133,7 @@
       "upload": "Dosya Yükle",
       "refresh": "Yenile",
       "menuLabel": "Dosya bağlam menüsü",
+      "moreActions": "\"{{name}}\" için diğer eylemler",
       "loading": "Yükleniyor..."
     }
   },

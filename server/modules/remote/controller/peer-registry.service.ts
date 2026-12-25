@@ -14,6 +14,7 @@
 import type {
   RemoteBrowserConnection,
   RemoteClock,
+  RemoteHostKind,
   RemoteMuxLimits,
   RemotePairingRecord,
   RemotePairingStore,
@@ -223,6 +224,7 @@ export function createPeerRegistry(options: PeerRegistryOptions) {
         peerId: record.id,
         name: record.peerName,
         alias: record.alias,
+        hostKind: record.hostKind,
         state: stateOf(record),
         lastConnectedAt: record.lastConnectedAt,
       }));
@@ -249,6 +251,11 @@ export function createPeerRegistry(options: PeerRegistryOptions) {
      * `RemoteLinkDownError` when no link can be opened (no relay secret saved, unsupported mode,
      * unreadable key). The caller still checks `sessionActive`.
      */
+    /** What runs on that Host; `remotecli` for an unknown id (the caller's own checks refuse it). */
+    hostKindOf(peerId: string): RemoteHostKind {
+      return store.getPairing(peerId)?.hostKind ?? 'remotecli';
+    },
+
     attach(peerId: string): RemoteRelayLink {
       const record = controllerRecord(peerId);
       if (!record) throw notFound();

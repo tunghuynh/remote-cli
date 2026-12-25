@@ -124,10 +124,10 @@ test('a swapped or re-pointed mount in index.ts is caught (the routes would be c
   assert.ok(mountMismatches(dropped, ROUTE_MODULES).some((line) => line.includes('/api/voice')));
 });
 
-test('the Remote module mounts exactly /api/remote and /r', () => {
+test('the Remote module mounts exactly /api/remote, /r and the static /sdlc-tab', () => {
   const scan = scanRouteSource('modules/remote/runtime/remote.module.ts', readServerSource('modules/remote/runtime/remote.module.ts'));
   assert.deepEqual(scan.problems, []);
-  assert.deepEqual(scan.registrations.map((registration) => registration.path).sort(), REMOTE_OWN_MODULES.map((module) => module.prefix).sort());
+  assert.deepEqual(scan.registrations.map((registration) => registration.path).sort(), [...REMOTE_OWN_MODULES.map((module) => module.prefix), '/sdlc-tab'].sort());
 });
 
 test('every Express router and every *.routes.ts file of the server is in the inventory', () => {

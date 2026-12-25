@@ -46,6 +46,16 @@ export const deriveLinkKeys = (k: Uint8Array): RemoteLinkKeys => {
   };
 };
 
+/**
+ * The six digits an sdlc Host shows after it accepted the SAS: `HKDF(K, salt = transcript, info "pair-host-confirm-code", 4)`
+ * as a big-endian integer modulo 10^6. The Controller user types it back; it proves the user is looking at that Host.
+ */
+export const derivePairHostConfirmCode = (k: Uint8Array, transcript: Uint8Array): string => {
+  assertLength(k, KEY_BYTES, 'Pairing key K');
+  assertLength(transcript, KEY_BYTES, 'Pairing transcript');
+  return String(hkdf(k, 'pair-host-confirm-code', 4, transcript).readUInt32BE(0) % 1_000_000).padStart(6, '0');
+};
+
 /** `HMAC-SHA256(RELAY_SECRET, kind + ":" + room)` as lowercase hex: the relay's connection gate. */
 export const computeGate = (kind: RemoteRelayRoomKind, roomId: string, relaySecret: string): string => {
   if (!relaySecret) throw new Error('A relay secret is required to compute the gate.');

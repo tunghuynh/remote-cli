@@ -10,6 +10,8 @@ type SessionRow = {
   project_path: string | null;
   jsonl_path: string | null;
   custom_name: string | null;
+  /** 'user' when the name was chosen in RemoteCLI, 'auto' when derived; NULL on rows not classified yet. */
+  name_source: 'user' | 'auto' | null;
   /** Model this session runs with; NULL until the app records one for it. */
   model: string | null;
   /** Reasoning effort this session runs with; NULL until the app records one. */
@@ -33,7 +35,7 @@ type RecentSessionsPage = {
 };
 
 const SESSION_ROW_COLUMNS =
-  'session_id, provider, provider_session_id, project_path, jsonl_path, custom_name, model, effort, forked_from_session_id, color, tags, note, isArchived, created_at, updated_at';
+  'session_id, provider, provider_session_id, project_path, jsonl_path, custom_name, name_source, model, effort, forked_from_session_id, color, tags, note, isArchived, created_at, updated_at';
 
 const SQLITE_UTC_TIMESTAMP_REGEX = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/;
 
@@ -104,8 +106,9 @@ export const sessionsDb = {
    * `provider_session_id` so a session that was first created by the app
    * (with an app-allocated `session_id`) is updated in place once its
    * transcript shows up on disk, instead of producing a duplicate row. An
-   * app-created row keeps its existing name; synchronizer names only update
-   * rows that were themselves created by indexing provider storage.
+   * app-created row and a row the user named keep their existing name;
+   * synchronizer names only update rows that were themselves created by
+   * indexing provider storage.
    */
   createSession(
     providerSessionId: string,
@@ -142,6 +145,7 @@ export const sessionsDb = {
            jsonl_path = ?,
            isArchived = CASE WHEN ? IS NULL OR julianday(?) > julianday(updated_at) THEN 0 ELSE isArchived END,
            custom_name = CASE
+             WHEN name_source = 'user' THEN custom_name
              WHEN session_id <> provider_session_id AND custom_name IS NOT NULL THEN custom_name
              ELSE COALESCE(?, custom_name)
            END
@@ -164,8 +168,8 @@ export const sessionsDb = {
     // keyed by the provider-native id for both columns. The ON CONFLICT path
     // covers legacy rows that predate the provider_session_id mapping.
     db.prepare(
-      `INSERT INTO sessions (session_id, provider, provider_session_id, custom_name, project_path, jsonl_path, isArchived, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, 0, COALESCE(?, CURRENT_TIMESTAMP), COALESCE(?, CURRENT_TIMESTAMP))
+      `INSERT INTO sessions (session_id, provider, provider_session_id, custom_name, name_source, project_path, jsonl_path, isArchived, created_at, updated_at)
+       VALUES (?, ?, ?, ?, 'auto', ?, ?, 0, COALESCE(?, CURRENT_TIMESTAMP), COALESCE(?, CURRENT_TIMESTAMP))
        ON CONFLICT(session_id) DO UPDATE SET
          provider = excluded.provider,
          provider_session_id = excluded.provider_session_id,
@@ -174,6 +178,7 @@ export const sessionsDb = {
          jsonl_path = excluded.jsonl_path,
          isArchived = CASE WHEN ? IS NULL OR julianday(excluded.updated_at) > julianday(sessions.updated_at) THEN 0 ELSE sessions.isArchived END,
          custom_name = CASE
+           WHEN sessions.name_source = 'user' THEN sessions.custom_name
            WHEN sessions.session_id <> sessions.provider_session_id AND sessions.custom_name IS NOT NULL
              THEN sessions.custom_name
            ELSE COALESCE(excluded.custom_name, sessions.custom_name)
@@ -219,8 +224,8 @@ export const sessionsDb = {
 
     if (agentSnapshot) {
       db.prepare(
-        `INSERT INTO sessions (session_id, provider, provider_session_id, custom_name, project_path, jsonl_path, agent_profile_snapshot, isArchived, created_at, updated_at)
-         VALUES (?, ?, NULL, ?, ?, NULL, ?, 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`
+        `INSERT INTO sessions (session_id, provider, provider_session_id, custom_name, name_source, project_path, jsonl_path, agent_profile_snapshot, isArchived, created_at, updated_at)
+         VALUES (?, ?, NULL, ?, 'auto', ?, NULL, ?, 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`
       ).run(
         sessionId,
         provider,
@@ -232,8 +237,8 @@ export const sessionsDb = {
     }
 
     db.prepare(
-      `INSERT INTO sessions (session_id, provider, provider_session_id, custom_name, project_path, jsonl_path, isArchived, created_at, updated_at)
-       VALUES (?, ?, NULL, ?, ?, NULL, 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`
+      `INSERT INTO sessions (session_id, provider, provider_session_id, custom_name, name_source, project_path, jsonl_path, isArchived, created_at, updated_at)
+       VALUES (?, ?, NULL, ?, 'auto', ?, NULL, 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`
     ).run(sessionId, provider, customName ?? null, normalizedProjectPath);
 
     return sessionId;
@@ -306,9 +311,11 @@ export const sessionsDb = {
       // Agent-profile touchpoint: a fork of a scoped session stays scoped. The scope and snapshot are
       // copied byte for byte from the source row in the same INSERT (NULL for a plain source), so
       // the fork keeps the same main agent and hide rules.
+      // The fork's name counts as chosen: Codex copies the source's thread name onto
+      // the new thread, which would otherwise leave two entries with one name.
       db.prepare(
-        `INSERT INTO sessions (session_id, provider, provider_session_id, custom_name, project_path, jsonl_path, model, effort, forked_from_session_id, agent_scope_project_id, agent_profile_snapshot, isArchived, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?,
+        `INSERT INTO sessions (session_id, provider, provider_session_id, custom_name, name_source, project_path, jsonl_path, model, effort, forked_from_session_id, agent_scope_project_id, agent_profile_snapshot, isArchived, created_at, updated_at)
+         VALUES (?, ?, ?, ?, 'user', ?, ?, ?, ?, ?,
            (SELECT agent_scope_project_id FROM sessions WHERE session_id = ?),
            (SELECT agent_profile_snapshot FROM sessions WHERE session_id = ?),
            0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`
@@ -526,13 +533,42 @@ export const sessionsDb = {
     ).run(effort, sessionId);
   },
 
+  /** Stores a name the user typed; indexing never replaces it afterwards. */
   updateSessionCustomName(sessionId: string, customName: string): void {
     const db = getConnection();
     db.prepare(
       `UPDATE sessions
-       SET custom_name = ?
+       SET custom_name = ?, name_source = 'user'
        WHERE session_id = ?`
     ).run(customName, sessionId);
+  },
+
+  /** Stores a name derived from the transcript, unless the user has named the session. */
+  setDerivedSessionName(sessionId: string, name: string): void {
+    const db = getConnection();
+    db.prepare(
+      `UPDATE sessions
+       SET custom_name = ?, name_source = 'auto'
+       WHERE session_id = ? AND name_source IS NOT 'user'`
+    ).run(name, sessionId);
+  },
+
+  /** Marks the stored name as the user's, so indexing leaves it alone. */
+  keepSessionName(sessionId: string): void {
+    const db = getConnection();
+    db.prepare(`UPDATE sessions SET name_source = 'user' WHERE session_id = ?`).run(sessionId);
+  },
+
+  /** Rows indexed before `name_source` existed that still have a transcript to classify them from. */
+  getSessionsWithUnclassifiedName(): Array<{ session_id: string; provider: string }> {
+    const db = getConnection();
+    return db
+      .prepare(
+        `SELECT session_id, provider
+         FROM sessions
+         WHERE name_source IS NULL AND jsonl_path IS NOT NULL AND jsonl_path <> ''`
+      )
+      .all() as Array<{ session_id: string; provider: string }>;
   },
 
   updateSessionMeta(sessionId: string, meta: { color: string | null; tags: string[]; note: string }): void {

@@ -22,6 +22,7 @@ import { query } from '@anthropic-ai/claude-agent-sdk';
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 
 import { createClaudeProcessLifecycle } from '@/modules/providers/list/claude/claude-process-lifecycle.js';
+import { readOpenTaskOutputIds } from '@/modules/process-control/index.js';
 import {
   appendFilesInputTag,
   buildClaudeUserContent,
@@ -47,10 +48,11 @@ import {
   getReportedClaudeContextWindow,
   rememberClaudeContextWindow
 } from '@/modules/providers/services/provider-token-usage.service.js';
-import { createCompleteMessage, createNormalizedMessage } from '@/shared/utils.js';
+import { createCompleteMessage, createNormalizedMessage, readTaggedValue, readTaskNotificationTexts } from '@/shared/utils.js';
 import type {
   AnyRecord,
   BackgroundTaskSummary,
+  ListBackgroundWorkOptions,
   NotificationEvent,
   ProviderModelsDefinition,
   ProviderRuntimeContext,
@@ -69,6 +71,12 @@ type ActiveSession = {
   status: 'active' | 'aborted';
   writer: ClaudeRuntimeWriter | null;
   releaseInput: (() => void) | null;
+  /**
+   * Hands extra user messages to the running turn. Returns false once the turn
+   * has completed, was aborted, or its input stream was released, because a
+   * message pushed then is lost (stdin is closed) rather than answered.
+   */
+  injectInput: ((messages: unknown[]) => boolean) | null;
 };
 
 type ToolApprovalDecision = AnyRecord | null;
@@ -430,6 +438,7 @@ async function addSession(
   queryInstance: ClaudeQuery,
   writer: ClaudeRuntimeWriter | null = null,
   releaseInput: (() => void) | null = null,
+  injectInput: ((messages: unknown[]) => boolean) | null = null,
 ) {
   const existing = activeSessions.get(sessionId);
   // A different live instance under the same key means an earlier run was
@@ -453,7 +462,8 @@ async function addSession(
     status: 'active',
     writer,
     // Re-registered mid-run once the provider session id lands; keep the closer.
-    releaseInput: releaseInput || carried?.releaseInput || null
+    releaseInput: releaseInput || carried?.releaseInput || null,
+    injectInput: injectInput || carried?.injectInput || null
   });
   // The history reader reports a background agent as running or stopped by
   // whether this entry exists, and the cached history does not see this map.
@@ -773,6 +783,85 @@ export function startsBackgroundWork(sdkMessage: AnyRecord | null | undefined) {
 // `stopped`).
 const TERMINAL_TASK_STATUSES = new Set(['completed', 'failed', 'killed']);
 
+// Queued task notices spell a stopped task `stopped`, like the `system` notification does.
+const FINAL_QUEUED_STATUSES = new Set([...TERMINAL_TASK_STATUSES, 'stopped']);
+const QUEUED_TASK_NOTICE_BLOCK = /<task-notification>([\s\S]*?)<\/task-notification>/g;
+
+/**
+ * The task notices of a queued `<task-notification>` message. The CLI settles a task while no turn runs (seen for a
+ * foreground Bash the user interrupted, which became a task and was `killed` at once) and hands the notice to the next
+ * turn as a user message instead of a `system` event. Only a message of the session's own (not a subagent's) whose
+ * whole text is notices counts, so a prompt that quotes one settles nothing; each block is read on its own, so one
+ * notice's id is never paired with another's status.
+ */
+function readQueuedTaskNotices(message: AnyRecord): Array<{ taskId: string; status: string }> {
+  if (message.type !== 'user' || message.parent_tool_use_id) return [];
+  const notices: Array<{ taskId: string; status: string }> = [];
+  for (const text of readTaskNotificationTexts(message)) {
+    if (!text.includes('<task-notification>') || text.replace(QUEUED_TASK_NOTICE_BLOCK, '').trim() !== '') continue;
+    for (const [block] of text.matchAll(QUEUED_TASK_NOTICE_BLOCK)) {
+      const taskId = readTaggedValue(block, 'task-id');
+      const status = readTaggedValue(block, 'status');
+      if (taskId && status) notices.push({ taskId, status });
+    }
+  }
+  return notices;
+}
+
+/** A backgrounded command younger than this is not judged by its output file yet: its shell may not have opened it. */
+const SHELL_TASK_GRACE_MS = 5_000;
+/** A command is presumed over only when two checks this far apart both find nothing holding its output file. */
+const SHELL_TASK_CONFIRM_MS = 10_000;
+
+/**
+ * Decides which backgrounded Bash commands are over, from the task ids whose output file some process still holds
+ * open. A task must be missed twice, `confirmMs` apart, after its grace period: one table read can miss a command
+ * whose shell just handed its output to a child.
+ *
+ * Only a task once seen holding its output file is judged at all. The check rests on how the CLI runs a backgrounded
+ * command (its shell writes to `tasks/<id>.output` through fd 1/2); if a CLI release changes that, no task is ever seen
+ * held, nothing is hidden, and the list simply falls back to the CLI's own events. A command that ends before any
+ * check sees it is left to those events too.
+ *
+ * Exported for the providers module's tests; the runtime keeps one instance.
+ */
+export function createShellTaskReaper({ graceMs = SHELL_TASK_GRACE_MS, confirmMs = SHELL_TASK_CONFIRM_MS } = {}) {
+  const firstMissAt = new Map<string, number>();
+  const seenHeld = new Set<string>();
+  return {
+    review(
+      candidates: Array<{ sessionId: string; task: BackgroundTaskSummary }>,
+      openTaskIds: ReadonlySet<string>,
+      now: number,
+    ): Array<{ sessionId: string; taskId: string }> {
+      const over: Array<{ sessionId: string; taskId: string }> = [];
+      const seen = new Set<string>();
+      for (const { sessionId, task } of candidates) {
+        seen.add(task.taskId);
+        if (openTaskIds.has(task.taskId)) seenHeld.add(task.taskId);
+        if (now - task.startedAt < graceMs || openTaskIds.has(task.taskId) || !seenHeld.has(task.taskId)) {
+          firstMissAt.delete(task.taskId);
+          continue;
+        }
+        const missedAt = firstMissAt.get(task.taskId);
+        if (missedAt === undefined) {
+          firstMissAt.set(task.taskId, now);
+        } else if (now - missedAt >= confirmMs) {
+          firstMissAt.delete(task.taskId);
+          over.push({ sessionId, taskId: task.taskId });
+        }
+      }
+      for (const taskId of firstMissAt.keys()) {
+        if (!seen.has(taskId)) firstMissAt.delete(taskId);
+      }
+      for (const taskId of seenHeld) {
+        if (!seen.has(taskId)) seenHeld.delete(taskId);
+      }
+      return over;
+    },
+  };
+}
+
 /**
  * Tracks the background tasks each live session still has outstanding, folded
  * from the `system` task events the SDK stream already carries.
@@ -803,6 +892,18 @@ export function createBackgroundWorkTracker() {
    * transcript could show it; it is kept for stopping but flagged `nested`.
    */
   const ownToolUseIds = new Map<string, Set<string>>();
+  /** Tool name of each of the session's own calls: only a task a `Bash` call started is judged by its output file. */
+  const ownToolNames = new Map<string, Map<string, string>>();
+  /** Tasks launched by the session's own `Bash` calls. A `Monitor` task is also `local_bash` but writes through a pipe. */
+  const shellTasks = new Map<string, Set<string>>();
+  /**
+   * Tasks the process table says are over although the CLI never said so. Hidden from the screen's list, but still
+   * counted by the busy checks (`list({ includePresumedOver: true })`) and still outstanding for holding and stopping
+   * the process: if the guess is wrong, the command keeps running and only the screen is off. A backgrounded Bash a
+   * subagent or workflow started is never a candidate (no own call to read), so its stale state is not fixed here.
+   * Keyed by task id, valued by when it was presumed over, so a wrong guess can be taken back for a while after.
+   */
+  const presumedOver = new Map<string, Map<string, number>>();
 
   const remove = (sessionKey: string, taskId: string) => {
     const tasks = sessions.get(sessionKey);
@@ -810,13 +911,23 @@ export function createBackgroundWorkTracker() {
       return;
     }
     tasks.delete(taskId);
+    shellTasks.get(sessionKey)?.delete(taskId);
+    presumedOver.get(sessionKey)?.delete(taskId);
     if (tasks.size === 0) {
       sessions.delete(sessionKey);
+      shellTasks.delete(sessionKey);
+      presumedOver.delete(sessionKey);
     }
   };
 
   return {
     apply(sessionKey: string, message: AnyRecord | null | undefined) {
+      if (message?.type === 'user') {
+        for (const { taskId, status } of readQueuedTaskNotices(message)) {
+          if (FINAL_QUEUED_STATUSES.has(status)) remove(sessionKey, taskId);
+        }
+        return;
+      }
       if (message?.type === 'assistant' && !message.parent_tool_use_id) {
         const content = message.message?.content;
         if (Array.isArray(content)) {
@@ -828,6 +939,12 @@ export function createBackgroundWorkTracker() {
                 ownToolUseIds.set(sessionKey, ids);
               }
               ids.add(block.id);
+              let names = ownToolNames.get(sessionKey);
+              if (!names) {
+                names = new Map<string, string>();
+                ownToolNames.set(sessionKey, names);
+              }
+              if (typeof block.name === 'string') names.set(block.id, block.name);
             }
           }
         }
@@ -860,6 +977,14 @@ export function createBackgroundWorkTracker() {
             sessions.set(sessionKey, tasks);
           }
           tasks.set(task.taskId, task);
+          if (ownToolNames.get(sessionKey)?.get(message.tool_use_id) === 'Bash') {
+            let shells = shellTasks.get(sessionKey);
+            if (!shells) {
+              shells = new Set<string>();
+              shellTasks.set(sessionKey, shells);
+            }
+            shells.add(task.taskId);
+          }
           return;
         }
         case 'task_notification':
@@ -872,6 +997,47 @@ export function createBackgroundWorkTracker() {
           return;
         default:
       }
+    },
+
+    /** Backgrounded `Bash` commands still listed, for the runtime to check against the process table. */
+    shellCandidates(): Array<{ sessionId: string; task: BackgroundTaskSummary }> {
+      const candidates: Array<{ sessionId: string; task: BackgroundTaskSummary }> = [];
+      for (const [sessionId, taskIds] of shellTasks) {
+        for (const taskId of taskIds) {
+          const task = sessions.get(sessionId)?.get(taskId);
+          if (task && !presumedOver.get(sessionId)?.has(taskId)) candidates.push({ sessionId, task });
+        }
+      }
+      return candidates;
+    },
+
+    /** Hides a task the process table says is over; see `presumedOver`. */
+    markPresumedOver(sessionKey: string, taskId: string, now: number = Date.now()) {
+      if (!sessions.get(sessionKey)?.has(taskId)) return;
+      let over = presumedOver.get(sessionKey);
+      if (!over) {
+        over = new Map<string, number>();
+        presumedOver.set(sessionKey, over);
+      }
+      over.set(taskId, now);
+    },
+
+    /** Shows a hidden task again: the process table says it is running after all. */
+    unmarkPresumedOver(sessionKey: string, taskId: string) {
+      const over = presumedOver.get(sessionKey);
+      if (!over?.delete(taskId)) return;
+      if (over.size === 0) presumedOver.delete(sessionKey);
+    },
+
+    /** Tasks presumed over less than `windowMs` ago: still checked in case the guess was wrong. Older ones are final. */
+    presumedOverToRecheck(now: number, windowMs: number): Array<{ sessionId: string; taskId: string }> {
+      const recheck: Array<{ sessionId: string; taskId: string }> = [];
+      for (const [sessionId, over] of presumedOver) {
+        for (const [taskId, markedAt] of over) {
+          if (now - markedAt < windowMs) recheck.push({ sessionId, taskId });
+        }
+      }
+      return recheck;
     },
 
     hasOutstanding(sessionKey: string) {
@@ -889,15 +1055,66 @@ export function createBackgroundWorkTracker() {
     clear(sessionKey: string) {
       sessions.delete(sessionKey);
       ownToolUseIds.delete(sessionKey);
+      ownToolNames.delete(sessionKey);
+      shellTasks.delete(sessionKey);
+      presumedOver.delete(sessionKey);
     },
 
-    list() {
+    list({ includePresumedOver = false }: ListBackgroundWorkOptions = {}) {
       return Array.from(sessions, ([sessionId, tasks]) => ({
         sessionId,
         tasks: Array.from(tasks.values())
-      }));
+          .filter((task) => includePresumedOver || !presumedOver.get(sessionId)?.has(task.taskId))
+      })).filter((entry) => entry.tasks.length > 0);
     }
   };
+}
+
+/**
+ * How long a task presumed over is still checked again. Its output file held again in that time means the guess was
+ * wrong and the task shows again; after it the guess is final and the task is no longer checked.
+ */
+export const PRESUMED_OVER_RECHECK_MS = 5 * 60_000;
+
+/** True when a check of the process table could change anything. */
+export function needsShellTaskReconcile(
+  tracker: ReturnType<typeof createBackgroundWorkTracker>,
+  now: number,
+  recheckMs: number = PRESUMED_OVER_RECHECK_MS,
+): boolean {
+  return tracker.shellCandidates().length > 0 || tracker.presumedOverToRecheck(now, recheckMs).length > 0;
+}
+
+/** One task a reading of the process table hid (`over`) or showed again. */
+export type ShellTaskChange = { sessionId: string; task: BackgroundTaskSummary; over: boolean };
+
+/**
+ * Applies one reading of the process table: shows again any recently hidden task whose output file is held again,
+ * then hides the backgrounded commands the reaper finds over. Returns what changed, for the open chat to be told.
+ */
+export function reconcileShellTasks(
+  tracker: ReturnType<typeof createBackgroundWorkTracker>,
+  reaper: ReturnType<typeof createShellTaskReaper>,
+  openTaskIds: ReadonlySet<string>,
+  now: number,
+  recheckMs: number = PRESUMED_OVER_RECHECK_MS,
+): ShellTaskChange[] {
+  const changes: ShellTaskChange[] = [];
+  const taskOf = (sessionId: string, taskId: string) =>
+    tracker.outstanding(sessionId).find((task) => task.taskId === taskId);
+  for (const { sessionId, taskId } of tracker.presumedOverToRecheck(now, recheckMs)) {
+    const task = taskOf(sessionId, taskId);
+    if (!task || !openTaskIds.has(taskId)) continue;
+    tracker.unmarkPresumedOver(sessionId, taskId);
+    changes.push({ sessionId, task, over: false });
+  }
+  for (const { sessionId, taskId } of reaper.review(tracker.shellCandidates(), openTaskIds, now)) {
+    const task = taskOf(sessionId, taskId);
+    if (!task) continue;
+    tracker.markPresumedOver(sessionId, taskId, now);
+    changes.push({ sessionId, task, over: true });
+  }
+  return changes;
 }
 
 /**
@@ -942,21 +1159,44 @@ async function buildPromptMessages(command: string, images: unknown, files: unkn
  * has to stay pending until we actually want the process gone.
  *
  * @param {Array<Object>} messages - SDKUserMessage records to send
- * @returns {{ stream: AsyncIterable, release: () => void }} Stream plus its closer
+ * @returns {{ stream: AsyncIterable, release: () => void, push: (messages: unknown[]) => boolean }} Stream, its closer, and a way to add messages while it is open
  */
 function createHeldPromptStream(messages: unknown[]) {
-  let release: () => void = () => {};
-  const held = new Promise<void>((resolve) => { release = resolve; });
+  const pending: unknown[] = [...messages];
+  let released = false;
+  let wake: (() => void) | null = null;
+  const signal = () => {
+    const resume = wake;
+    wake = null;
+    resume?.();
+  };
 
   const stream = (async function* () {
-    for (const message of messages) {
-      yield message;
+    while (true) {
+      if (pending.length > 0) {
+        yield pending.shift();
+        continue;
+      }
+      // Keeps stdin open — the CLI stays alive until release() is called.
+      if (released) return;
+      await new Promise<void>((resolve) => { wake = resolve; });
     }
-    // Keeps stdin open — the CLI stays alive until release() is called.
-    await held;
   })();
 
-  return { stream, release };
+  const release = () => {
+    released = true;
+    signal();
+  };
+
+  /** Queues more messages for the open stream; false when it was already released, since nothing reads them then. */
+  const push = (more: unknown[]) => {
+    if (released) return false;
+    pending.push(...more);
+    signal();
+    return true;
+  };
+
+  return { stream, release, push };
 }
 
 /**
@@ -1290,10 +1530,19 @@ async function queryClaudeSDK(
       });
     }
 
+    // Mid-turn messages go through the live prompt stream. Once the turn's
+    // `result` has been reported the stream is released (or the run is held only
+    // for background work), so the caller must queue the message instead.
+    const injectIntoTurn = (messages: unknown[]) => {
+      const key = sessionKey();
+      if (turnCompleteSent || (key && abortedSessionIds.has(key))) return false;
+      return heldPrompt.push(messages);
+    };
+
     processLifecycles.set(queryInstance, lifecycle);
     // Track the query instance for abort capability
     if (sessionKey()) {
-      await addSession(sessionKey()!, queryInstance, ws, releasePromptStream);
+      await addSession(sessionKey()!, queryInstance, ws, releasePromptStream, injectIntoTurn);
     }
 
     // Process streaming messages
@@ -1305,7 +1554,7 @@ async function queryClaudeSDK(
       if (message.session_id && !capturedSessionId) {
 
         capturedSessionId = message.session_id;
-        await addSession(sessionKey()!, queryInstance, ws, releasePromptStream);
+        await addSession(sessionKey()!, queryInstance, ws, releasePromptStream, injectIntoTurn);
 
         // Set session ID on writer
         if (ws.setSessionId && typeof ws.setSessionId === 'function') {
@@ -1602,8 +1851,70 @@ async function abortClaudeSDKSession(sessionId: string) {
  * else (the chat run registry marks the run completed at `result`) knows the
  * session is still busy.
  */
-function listClaudeSDKBackgroundWork(): Array<{ sessionId: string; tasks: BackgroundTaskSummary[] }> {
-  return backgroundWork.list();
+function listClaudeSDKBackgroundWork(
+  options: ListBackgroundWorkOptions = {},
+): Array<{ sessionId: string; tasks: BackgroundTaskSummary[] }> {
+  scheduleBackgroundWorkReconcile();
+  return backgroundWork.list(options);
+}
+
+/** The process table is checked at most this often, and only while the background-work list is being read. */
+const RECONCILE_INTERVAL_MS = 10_000;
+const shellTaskReaper = createShellTaskReaper();
+let lastReconcileAt = 0;
+let reconciling = false;
+
+/**
+ * Tells the session's open chat what the process table decided, through the same `task_status` event the CLI's own
+ * would have been: the history has no status of its own for a backgrounded command, so a chat page already open only
+ * learns of it from the live stream. A command presumed over reads `stopped`; one shown again reads running.
+ */
+function announceShellTaskChange({ sessionId, task, over }: ShellTaskChange) {
+  const writer = getSession(sessionId)?.writer;
+  if (!writer) return;
+  try {
+    writer.send(createNormalizedMessage({
+      kind: 'task_status',
+      event: over ? 'updated' : 'progress',
+      ...(over ? { status: 'stopped' } : {}),
+      taskId: task.taskId,
+      toolUseId: task.toolUseId,
+      taskType: task.taskType,
+      sessionId,
+      provider: 'claude',
+    }));
+  } catch (error) {
+    console.warn('[Claude] Could not tell the chat about a background command:', error);
+  }
+}
+
+/**
+ * Checks backgrounded commands against the processes that really run. A task only leaves the tracker on an event from
+ * the CLI, and an event that never arrives used to leave a finished command showing as running for as long as the CLI
+ * lived. A backgrounded `Bash` whose output file no process holds any more, twice in a row, is presumed over and drops
+ * out of the list; for `PRESUMED_OVER_RECHECK_MS` after, it comes back if its file is held again. Triggered by reads of the list (the running-sessions poll and the idle checks), at most every
+ * `RECONCILE_INTERVAL_MS`, and run in the background: the read it follows is answered at once, the next one sees it.
+ */
+function scheduleBackgroundWorkReconcile() {
+  const now = Date.now();
+  if (reconciling || now - lastReconcileAt < RECONCILE_INTERVAL_MS) return;
+  if (!needsShellTaskReconcile(backgroundWork, now)) return;
+  reconciling = true;
+  lastReconcileAt = now;
+  void readOpenTaskOutputIds()
+    .then((openTaskIds) => {
+      // Unreadable process table: nothing can be judged, so nothing changes.
+      if (!openTaskIds) return;
+      for (const change of reconcileShellTasks(backgroundWork, shellTaskReaper, openTaskIds, Date.now())) {
+        announceShellTaskChange(change);
+      }
+    })
+    .catch((error: unknown) => {
+      console.warn('[Claude] Could not check background commands against the process table:', error);
+    })
+    .finally(() => {
+      reconciling = false;
+    });
 }
 
 /**
@@ -1722,9 +2033,32 @@ function reconnectSessionWriter(sessionId: string, newRawWs: unknown) {
   return true;
 }
 
+/**
+ * Delivers a user message to the turn that is running right now, with SDK
+ * priority `next`: Claude reads it in the same turn as soon as the tool calls
+ * it is running finish, instead of after its final response.
+ *
+ * @returns false when the session has no turn that can still take input — the
+ * caller then falls back to queueing the message for the next turn.
+ */
+async function injectClaudeSDKMessage(
+  sessionId: string,
+  input: { content: string; images?: unknown; files?: unknown; cwd?: string },
+): Promise<boolean> {
+  const session = getSession(sessionId);
+  if (!session || session.status !== 'active' || !session.injectInput) return false;
+
+  const [message] = await buildPromptMessages(input.content, input.images, input.files, input.cwd ?? process.cwd());
+  // Re-read after the await: the turn may have ended while attachments were read.
+  const live = getSession(sessionId);
+  if (!live || live !== session || !live.injectInput) return false;
+  return live.injectInput([{ ...message, priority: 'next', uuid: crypto.randomUUID() }]);
+}
+
 export const claudeRuntime = {
   run: queryClaudeSDK,
   abort: abortClaudeSDKSession,
+  injectMessage: injectClaudeSDKMessage,
   permissions: {
     resolve: resolveToolApproval,
     listPending: getPendingApprovalsForSession,
@@ -1739,6 +2073,7 @@ export const claudeRuntime = {
 export {
   queryClaudeSDK,
   abortClaudeSDKSession,
+  injectClaudeSDKMessage,
   listClaudeSDKBackgroundWork,
   stopClaudeSDKTask,
   isClaudeSDKSessionActive,

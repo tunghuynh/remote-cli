@@ -26,6 +26,8 @@ import {
   isClaudeNonTurnMessageRow,
   isPlaceholderProviderModel,
   readObjectRecord,
+  readTaggedValue,
+  readTaskNotificationTexts,
   sliceTailPage,
   stripAnsiSequences,
   truncateSubagentActivity,
@@ -355,49 +357,6 @@ type ClaudeTaskNotification = {
   summary: string;
   result: string;
 };
-
-function readTaggedValue(content: string, tagName: string): string {
-  const match = new RegExp(`<${tagName}>([\\s\\S]*?)<\\/${tagName}>`).exec(content);
-  return match ? match[1].trim() : '';
-}
-
-/**
- * Reads every `<task-notification>` payload one transcript row carries.
- *
- * Claude writes the same completion report in two shapes, and which one you get
- * depends only on when the agent happened to finish:
- *
- * - as an ordinary user-role turn, when the queued notification is delivered
- *   between turns (the harness also logs a contentless `dequeue` for it);
- * - as a top-level `queue-operation` record whose `content` holds the payload,
- *   when the harness consumes it inline while the parent turn is still running
- *   (`remove`), or when the session ends before it is ever delivered
- *   (`enqueue`).
- *
- * The operation names the queue's bookkeeping, not whether the agent finished,
- * so every queue-operation payload counts. Reading only the user-role shape
- * loses the majority of them: across the 919 transcripts this was measured on,
- * 31 of 56 background agent launches report *only* through a queue-operation
- * record, and their result and status were invisible to every consumer.
- */
-function readTaskNotificationTexts(message: AnyRecord): string[] {
-  if (message.type === 'queue-operation') {
-    return typeof message.content === 'string' ? [message.content] : [];
-  }
-
-  if (message.message?.role !== 'user') {
-    return [];
-  }
-
-  const content = message.message.content;
-  if (typeof content === 'string') {
-    return [content];
-  }
-
-  return Array.isArray(content)
-    ? content.filter((part: AnyRecord) => part?.type === 'text').map((part: AnyRecord) => String(part.text ?? ''))
-    : [];
-}
 
 /**
  * Collects every `<task-notification>` keyed by the tool call that spawned the
@@ -1372,6 +1331,34 @@ export class ClaudeSessionsProvider implements IProviderSessions {
       }
 
       return [];
+    }
+
+    // A message sent while a turn was running (`chat.inject`) is read by the CLI
+    // mid-turn and stored only as a `queued_command` attachment, never as a user
+    // row. Without this the conversation would lose what the user said. Queued
+    // task notifications and other harness text use the same attachment, but
+    // they are tagged or internal, so only plain typed prompts become bubbles.
+    if (raw.type === 'attachment' && raw.attachment?.type === 'queued_command'
+      && (raw.attachment.commandMode ?? 'prompt') === 'prompt' && typeof raw.attachment.prompt === 'string') {
+      const prompt: string = raw.attachment.prompt;
+      const parsedPrompt = parseFilesInputTag(prompt);
+      if (
+        (parsedPrompt.text || parsedPrompt.attachments.length > 0)
+        && !isInternalContent(parsedPrompt.text)
+        && !parsedPrompt.text.trimStart().startsWith('<')
+      ) {
+        messages.push(createNormalizedMessage({
+          id: baseId,
+          sessionId,
+          timestamp: ts,
+          provider: PROVIDER,
+          kind: 'text',
+          role: 'user',
+          content: parsedPrompt.text,
+          files: parsedPrompt.attachments.length > 0 ? parsedPrompt.attachments : undefined,
+        }));
+      }
+      return messages;
     }
 
     if (raw.message?.role === 'user' && raw.message?.content && raw.isMeta !== true) {

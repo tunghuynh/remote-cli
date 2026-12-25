@@ -55,6 +55,7 @@ const peer = (peerId: string, name: string, state: RemotePeer['state'] = 'online
   alias,
   state,
   lastConnectedAt: null,
+  hostKind: 'remotecli',
 });
 
 let mounts = 0;
@@ -351,4 +352,26 @@ test('QL-08: only the active Remote tab exposes a Controller-shell lock control'
   assert.equal(screen.getAllByRole('button', { name: 'Lock Controller session' }).length, 1);
   fireEvent.click(screen.getByRole('tab', { name: 'Local' }));
   assert.equal(screen.queryByRole('button', { name: 'Lock Controller session' }), null);
+});
+
+test('an sdlc Host opens the separate tab bundle in an opaque-origin frame', () => {
+  HOOK.peers = [{ ...peer('peer_sdlc1111', 'Build box'), hostKind: 'sdlc' }];
+  renderShell();
+
+  fireEvent.click(screen.getByRole('tab', { name: /Build box/ }));
+
+  const frame = document.querySelector('iframe') as HTMLIFrameElement;
+  assert.ok(frame);
+  const sandbox = (frame.getAttribute('sandbox') ?? '').split(/\s+/).sort();
+  assert.deepEqual(sandbox, [
+    'allow-downloads',
+    'allow-forms',
+    'allow-modals',
+    'allow-popups',
+    'allow-popups-to-escape-sandbox',
+    'allow-scripts',
+  ]);
+  assert.equal(sandbox.includes('allow-same-origin'), false);
+  assert.equal(frame.getAttribute('src'), `/sdlc-tab/?target=peer_sdlc1111#n=${BRIDGES.created[0]?.nonce}`);
+  assert.equal(frame.getAttribute('referrerpolicy'), 'no-referrer');
 });

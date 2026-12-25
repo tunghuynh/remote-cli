@@ -252,6 +252,7 @@ export function RemoteTabsShell({
             key={peer.peerId}
             peerId={peer.peerId}
             name={peerDisplayName(peer)}
+            hostKind={peer.hostKind}
             hidden={peer.peerId !== activeId}
             requestTabToken={requestTabToken}
             onPending={handlePending}

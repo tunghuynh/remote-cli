@@ -105,6 +105,11 @@ export function PeerList({ peers, onOpen, onChanged, headerAction }: PeerListPro
               <li key={peer.peerId} data-state={peer.state} className="space-y-2 py-3 first:pt-0 last:pb-0">
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                   <span className="min-w-0 max-w-full truncate text-sm font-medium text-foreground">{peerDisplayName(peer)}</span>
+                  {peer.hostKind === 'sdlc' && (
+                    <span className="rounded border border-border px-1.5 text-xs text-muted-foreground" data-testid="host-kind-badge">
+                      {t('peers.sdlcBadge')}
+                    </span>
+                  )}
                   {peer.alias && (
                     <span
                       className="min-w-0 max-w-full truncate text-xs text-muted-foreground"

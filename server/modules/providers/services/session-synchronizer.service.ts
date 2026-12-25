@@ -62,6 +62,22 @@ const pruneOrphanedSessions = async (): Promise<number> => {
 };
 
 /**
+ * Names the sessions indexed before the origin of a name was recorded. Only
+ * their artifacts can tell a name the user typed from a derived one, and the
+ * incremental scan does not revisit them. A row leaves this list once named.
+ */
+const refreshUnclassifiedSessionNames = async (): Promise<void> => {
+  for (const { session_id: sessionId, provider } of sessionsDb.getSessionsWithUnclassifiedName()) {
+    try {
+      await providerRegistry.resolveProvider(provider).sessionSynchronizer.refreshSessionName?.(sessionId);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      console.warn(`[Sessions] Could not refresh the name of session ${sessionId}: ${message}`);
+    }
+  }
+};
+
+/**
  * The scan that every `synchronizeSessions()` caller shares while it runs.
  *
  * Opening the UI fires `/api/projects` and `/api/projects/archived` at once,
@@ -107,6 +123,8 @@ async function runSessionSynchronization(): Promise<SessionSynchronizeResult> {
   // Pruning is skipped after a partial sync: a provider that just failed may
   // not have re-indexed transcripts it would otherwise have re-created.
   const prunedOrphans = failures.length === 0 ? await pruneOrphanedSessions() : 0;
+
+  await refreshUnclassifiedSessionNames();
 
   if (failures.length === 0) {
     scanStateDb.updateLastScannedAt(scanBoundary);

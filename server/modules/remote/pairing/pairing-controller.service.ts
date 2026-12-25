@@ -14,6 +14,7 @@ import type {
   RemoteClock,
   RemoteControllerPairingCeremony,
   RemoteControllerPairingStatus,
+  RemoteHostKind,
   RemotePairChannel,
   RemotePairConnector,
   RemotePairingFailure,
@@ -26,6 +27,7 @@ import { resolvePairCode } from './pairing-code.js';
 import { PAIRING_CODE_TTL_MS } from './pairing-constants.js';
 import { describeFailureCause } from './pairing-failure-cause.js';
 import { encodePairAbort } from './pairing-frames.js';
+import { PairingError } from './pairing-host.service.js';
 
 const FINISHED_JOIN_RETENTION_MS = 60 * 60_000;
 
@@ -59,6 +61,7 @@ type Join = {
   id: string;
   expiresAt: number;
   ceremony: RemoteControllerPairingCeremony;
+  hostKind: RemoteHostKind;
   channel: RemotePairChannel | null;
   channelClosed: boolean;
   helloSent: boolean;
@@ -104,10 +107,11 @@ export const createControllerPairingService = ({ connect, store, getRelayUrl, cl
     finish(join, 'expired');
   };
 
-  /** Handles one relay frame; persists the pairing before the confirmation leaves the process. */
-  const onFrame = (join: Join, frame: Uint8Array): void => {
-    if (join.finished) return;
-    const replies = join.ceremony.receive(frame);
+  /**
+   * Applies what the ceremony decided after a relay frame or a typed Host code: sends its frames, ends the join on
+   * failure, and on success persists the pairing before the confirmation leaves the process.
+   */
+  const settle = (join: Join, replies: Buffer[]): void => {
     const { state, failure } = join.ceremony;
     if (state === 'failed') {
       sendFrames(join, replies);
@@ -118,7 +122,13 @@ export const createControllerPairingService = ({ connect, store, getRelayUrl, cl
     const result = join.ceremony.takeResult();
     try {
       if (!result) throw new Error('missing ceremony result');
-      join.peerId = store.insertPairing({ role: 'controller', peerName: result.peerName, k: result.k, relayUrl: getRelayUrl() }).id;
+      join.peerId = store.insertPairing({
+        role: 'controller',
+        peerName: result.peerName,
+        k: result.k,
+        relayUrl: getRelayUrl(),
+        hostKind: join.hostKind,
+      }).id;
     } catch (error) {
       join.failureCause = describeFailureCause(error);
       sendFrames(join, [encodePairAbort('cancelled')]);
@@ -128,6 +138,11 @@ export const createControllerPairingService = ({ connect, store, getRelayUrl, cl
     }
     sendFrames(join, replies);
     finish(join, null);
+  };
+
+  const onFrame = (join: Join, frame: Uint8Array): void => {
+    if (join.finished) return;
+    settle(join, join.ceremony.receive(frame));
   };
 
   const cancel = (joinId: string): void => {
@@ -142,7 +157,7 @@ export const createControllerPairingService = ({ connect, store, getRelayUrl, cl
      * Starts joining with the code the Host displays. Throws `InvalidPairCodeError` for text that
      * is not a code (before any network use). Progress is read with `getStatus`.
      */
-    join({ code, deviceName }: { code: string; deviceName: string }): { joinId: string } {
+    join({ code, deviceName, hostKind = 'remotecli' }: { code: string; deviceName: string; hostKind?: RemoteHostKind }): { joinId: string } {
       const { pairRoomId, pairToken } = resolvePairCode(code);
       for (const [id, join] of joins) {
         if (join.finished && clock.now() - join.finishedAt > FINISHED_JOIN_RETENTION_MS) joins.delete(id);
@@ -151,7 +166,8 @@ export const createControllerPairingService = ({ connect, store, getRelayUrl, cl
       const join: Join = {
         id: crypto.randomUUID(),
         expiresAt: clock.now() + PAIRING_CODE_TTL_MS,
-        ceremony: createControllerPairingCeremony({ deviceName }),
+        ceremony: createControllerPairingCeremony({ deviceName, hostKind }),
+        hostKind,
         channel: null,
         channelClosed: false,
         helloSent: false,
@@ -200,14 +216,36 @@ export const createControllerPairingService = ({ connect, store, getRelayUrl, cl
         if (join.peerId) return { state: 'done', hostName: join.hostName ?? undefined, peerId: join.peerId };
         return { state: 'failed', failure: join.failure ?? 'protocol-violation', hostName: join.hostName ?? undefined };
       }
-      const { state, sas, hostName } = join.ceremony;
+      const { state, sas, hostName, hostCodeAttemptsLeft } = join.ceremony;
       if (state === 'showing-sas' && sas) return { state: 'showing-sas', sas, hostName: hostName ?? undefined };
+      if (state === 'awaiting-host-code') {
+        return { state: 'awaiting-host-code', hostName: hostName ?? undefined, attemptsLeft: hostCodeAttemptsLeft };
+      }
       return { state: join.helloSent ? 'exchanging' : 'connecting' };
     },
 
     /** Operator diagnostics: a non-secret code for a `storage-error`, null otherwise (not part of the status JSON). */
     getFailureCause(joinId: string): string | null {
       return joins.get(joinId)?.failureCause ?? null;
+    },
+
+    /**
+     * sdlc Host: the user typed the code the Host shows. A match stores the pairing and finishes the join; a wrong entry
+     * returns `{ok:false, attemptsLeft}` and the third ends the join (`host-code-rejected`, ABORT 5 to the Host). Throws
+     * `PairingError`: `PAIRING_NOT_FOUND`, `PAIRING_NOT_READY` (the Host has not confirmed yet, or the join already
+     * ended) and `INVALID_SAS` (not six digits; costs no attempt).
+     */
+    confirmHostCode(joinId: string, code: string): { ok: true } | { ok: false; attemptsLeft: number } {
+      const join = joins.get(joinId);
+      if (!join) throw new PairingError('PAIRING_NOT_FOUND', 'No such pairing in progress.');
+      if (!join.finished && clock.now() >= join.expiresAt) expire(join);
+      if (join.finished) throw new PairingError('PAIRING_NOT_READY', 'This pairing is not waiting for a code.');
+      const outcome = join.ceremony.submitHostCode(code);
+      if (outcome.status === 'invalid') throw new PairingError('INVALID_SAS', 'The code must be six digits.');
+      if (outcome.status === 'not-ready') throw new PairingError('PAIRING_NOT_READY', 'This pairing is not waiting for a code.');
+      settle(join, outcome.frames);
+      // An accepted code whose pairing could not be saved still answers ok: the status then reads `failed` (`storage-error`).
+      return outcome.status === 'accepted' ? { ok: true } : { ok: false, attemptsLeft: outcome.attemptsLeft };
     },
 
     cancel,

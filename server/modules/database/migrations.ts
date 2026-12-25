@@ -495,6 +495,17 @@ const addSessionMetaColumns = (db: Database): void => {
 };
 
 /**
+ * Adds `name_source`, which tells a name the user chose from one that was derived.
+ *
+ * Existing rows stay NULL: only their transcripts can tell the two apart, so the
+ * session synchronizer classifies them after migrations have run.
+ */
+const addSessionNameSourceColumn = (db: Database): void => {
+  const columnNames = getTableInfo(db, 'sessions').map((column) => column.name);
+  addColumnToTableIfNotExists(db, 'sessions', columnNames, 'name_source', 'TEXT');
+};
+
+/**
  * Adds the reasoning-effort metadata columns to the custom-model library.
  *
  * Existing rows stay NULL on purpose: no effort levels were ever declared for
@@ -518,6 +529,19 @@ const addRemotePairingAliasColumn = (db: Database): void => {
 
   const columnNames = getTableInfo(db, 'remote_pairings').map((column) => column.name);
   addColumnToTableIfNotExists(db, 'remote_pairings', columnNames, 'alias', 'TEXT');
+};
+
+/**
+ * Adds the `host_kind` column of `remote_pairings`: `sdlc` for a Host that runs the sdlc application,
+ * `remotecli` for every pairing made before sdlc support (the default, so old rows behave as before).
+ */
+const addRemotePairingHostKindColumn = (db: Database): void => {
+  if (!tableExists(db, 'remote_pairings')) {
+    return;
+  }
+
+  const columnNames = getTableInfo(db, 'remote_pairings').map((column) => column.name);
+  addColumnToTableIfNotExists(db, 'remote_pairings', columnNames, 'host_kind', "TEXT NOT NULL DEFAULT 'remotecli'");
 };
 
 const ensureProjectsForSessionPaths = (db: Database): void => {
@@ -585,7 +609,9 @@ export const runMigrations = (db: Database) => {
     addForkedFromSessionIdColumn(db);
     addSessionAgentProfileColumns(db);
     addSessionMetaColumns(db);
+    addSessionNameSourceColumn(db);
     addRemotePairingAliasColumn(db);
+    addRemotePairingHostKindColumn(db);
     ensureProjectsForSessionPaths(db);
     db.exec(SCHEDULED_MESSAGES_TABLE_SCHEMA_SQL);
     addRunOriginColumns(db);

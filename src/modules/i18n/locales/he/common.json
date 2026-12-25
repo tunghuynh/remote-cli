@@ -160,6 +160,7 @@
       "upload": "העלאת קבצים",
       "refresh": "רענון",
       "menuLabel": "תפריט הקשר של קובץ",
+      "moreActions": "פעולות נוספות עבור \"{{name}}\"",
       "loading": "טוען…"
     },
     "delete": {

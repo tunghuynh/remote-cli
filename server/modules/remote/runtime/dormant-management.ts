@@ -108,6 +108,10 @@ export function createDormantManagement({ env, ensure, hostSupported, controller
       if (!relayConfigured()) throw notConfigured();
       return ensure().joinPeer(input);
     },
+    confirmHostCode(): never {
+      requireController();
+      throw noSuchPairingInProgress();
+    },
     joinStatus(): never {
       requireController();
       throw noSuchPairingInProgress();

@@ -19,11 +19,12 @@ import net from 'node:net';
 import type { Express, NextFunction, Request, Response } from 'express';
 
 import { authenticateToken, onAuthEpochChange, validateApiKey, verifyPassword } from '@/modules/auth/index.js';
-import type { RemoteAuthEpochHook, RemoteWebSocketGateway } from '@/shared/types.js';
+import type { RemoteAuthEpochHook, RemoteHostKind, RemoteWebSocketGateway } from '@/shared/types.js';
 import { AppError } from '@/shared/utils.js';
 
 import { createRemoteRoutes } from '../api/remote.routes.js';
 import { createManagementGuards } from '../api/remote-guards.js';
+import { createSdlcTabHandler } from './sdlc-tab-static.js';
 import { createControllerProxyRoutes } from '../controller/controller-proxy.routes.js';
 import { createRemoteWebSocketGateway } from '../controller/controller-ws-proxy.service.js';
 import type { PeerRegistry } from '../controller/peer-registry.service.js';
@@ -113,7 +114,8 @@ export function createRemoteModule(options: RemoteModuleOptions): RemoteModule {
   const tabs: Pick<TabTokenService, 'authenticate'> = {
     authenticate: (token, peerId) => runtime?.tabs.authenticate(token, peerId) ?? { ok: false, reason: 'invalid' },
   };
-  const registry: Pick<PeerRegistry, 'attach' | 'trackConnection'> = {
+  const registry: Pick<PeerRegistry, 'attach' | 'trackConnection'> & { hostKindOf(peerId: string): RemoteHostKind } = {
+    hostKindOf: (peerId) => runtime?.registry.hostKindOf(peerId) ?? 'remotecli',
     attach(peerId) {
       if (!runtime) throw new RemoteLinkDownError();
       return runtime.registry.attach(peerId);
@@ -191,7 +193,7 @@ export function createRemoteModule(options: RemoteModuleOptions): RemoteModule {
     return dormant;
   };
 
-  const websocket = controllerAvailable ? createRemoteWebSocketGateway({ tabs, registry }) : undefined;
+  const websocket = controllerAvailable ? createRemoteWebSocketGateway({ tabs, registry, hostKindOf: registry.hostKindOf }) : undefined;
 
   const mainPageHeaders = createMainPageSecurityHeaders(
     { ...resolveMainPageHeaderOptions(env), pluginScripts: options.pluginScripts === true },
@@ -221,7 +223,9 @@ export function createRemoteModule(options: RemoteModuleOptions): RemoteModule {
       app.use(targetPageCspMiddleware);
       const guards = createManagementGuards({ authenticateToken, validateApiKey, verifyPassword });
       app.use('/api/remote', createRemoteRoutes({ guards, resolveManagement }));
-      if (controllerAvailable) app.use('/r', createControllerProxyRoutes({ tabs, registry }));
+      // The sdlc tab bundle is public static content (the frame has no credentials); who may open an sdlc Host is decided by the tab token.
+      if (controllerAvailable) app.use('/sdlc-tab', createSdlcTabHandler(() => env.REMOTECLI_SDLC_TAB_DIR?.trim() || undefined));
+      if (controllerAvailable) app.use('/r', createControllerProxyRoutes({ tabs, registry, hostKindOf: registry.hostKindOf }));
     },
 
     start() {

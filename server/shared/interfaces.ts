@@ -1,6 +1,7 @@
 import type {
   AnyRecord,
   BackgroundTaskSummary,
+  ListBackgroundWorkOptions,
   CliVersionProbe,
   FetchHistoryOptions,
   FetchHistoryResult,
@@ -38,14 +39,29 @@ export interface IProviderRuntime {
     context: ProviderRuntimeContext,
   ): Promise<unknown>;
   abort(sessionId: string): boolean | Promise<boolean>;
+  /**
+   * Hands a user message to the turn that is running right now so it is read in
+   * that turn (after the tool calls in progress) instead of waiting for the
+   * final response. Resolves false when no running turn can take it; the caller
+   * then queues the message for the next turn. Absent on runtimes that cannot.
+   */
+  injectMessage?(
+    sessionId: string,
+    input: { content: string; images?: unknown; files?: unknown; cwd?: string },
+  ): Promise<boolean>;
   permissions?: ProviderRuntimePermissionGateway;
   /**
    * Sessions with background tasks still outstanding, whether or not their
    * turn has ended. Only a runtime that keeps its process open past a turn for
    * such work has anything to report; the others leave this undefined and the
    * running-sessions list falls back to chat runs alone.
+   *
+   * By default a task the process table found over (while the CLI never said
+   * so) is left out: that is what the screen shows. Busy checks pass
+   * `includePresumedOver`, so a wrong guess never lets a new turn take over a
+   * process whose command is still running.
    */
-  listBackgroundWork?(): Array<{ sessionId: string; tasks: BackgroundTaskSummary[] }>;
+  listBackgroundWork?(options?: ListBackgroundWorkOptions): Array<{ sessionId: string; tasks: BackgroundTaskSummary[] }>;
   /**
    * Stops one outstanding background task. Resolves false when the session has
    * no live process or that process is not tracking the task — it already
@@ -282,4 +298,10 @@ export interface IProviderSessionSynchronizer {
    * Parses and upserts one provider artifact file without running a full scan.
    */
   synchronizeFile(filePath: string): Promise<string | null>;
+
+  /**
+   * Re-reads the name of one indexed session from its artifacts. Implemented
+   * by the providers whose title can change after a session is first indexed.
+   */
+  refreshSessionName?(sessionId: string): Promise<void>;
 }

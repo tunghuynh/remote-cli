@@ -110,7 +110,21 @@ export const parseJoinProgress = (body: unknown): RemoteJoinProgress | null => {
     sas: sas !== null && /^\d{6}$/.test(sas) ? sas : null,
     peerId: asString(raw.peerId),
     failure: asString(raw.failure),
+    attemptsLeft: asNumber(raw.attemptsLeft),
   };
+};
+
+/** `POST /peers/join/:joinId/host-code` body. */
+export const parseHostCodeResult = (body: unknown): { ok: boolean; attemptsLeft: number | null } | null => {
+  const raw = asObject(body);
+  if (!raw || typeof raw.ok !== 'boolean') return null;
+  return { ok: raw.ok, attemptsLeft: asNumber(raw.attemptsLeft) };
+};
+
+/** `GET /sdlc-tab/__status` body: whether a tab bundle for sdlc Hosts is installed on this server. */
+export const parseSdlcTabStatus = (body: unknown): boolean | null => {
+  const raw = asObject(body);
+  return raw && typeof raw.available === 'boolean' ? raw.available : null;
 };
 
 /** `DELETE /host/pairings/:pairingId` body: whether the relay confirmed the revocation. */

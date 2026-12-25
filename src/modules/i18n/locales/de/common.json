@@ -133,6 +133,7 @@
       "upload": "Dateien hochladen",
       "refresh": "Aktualisieren",
       "menuLabel": "Datei-Kontextmenü",
+      "moreActions": "Weitere Aktionen für „{{name}}“",
       "loading": "Lädt..."
     }
   },

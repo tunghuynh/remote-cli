@@ -487,6 +487,15 @@ export type BackgroundTaskSummary = {
 };
 
 /**
+ * Options for listing a provider runtime's outstanding background work.
+ * `includePresumedOver` keeps the tasks the process table found over although
+ * the CLI never said so: the busy checks pass it, the screen's list does not.
+ */
+export type ListBackgroundWorkOptions = {
+  includePresumedOver?: boolean;
+};
+
+/**
  * Where one agent of a running workflow stands, as the SDK reports it on the
  * run's `task_progress` events.
  *
@@ -1817,6 +1826,7 @@ export type RemotePairingFailure =
   | 'expired'
   | 'cancelled'
   | 'sas-attempts-exhausted'
+  | 'host-code-rejected'
   | 'protocol-violation'
   | 'commitment-mismatch'
   | 'key-confirmation-failed'
@@ -1842,6 +1852,8 @@ export type RemotePairingRecord = {
   peerName: string;
   /** Name the local user gave this device (a Controller's name for a Host); shown instead of `peerName` when set. */
   alias: string | null;
+  /** What runs on the other device: a RemoteCLI Host (default, every pairing made before sdlc support) or an sdlc Host. */
+  hostKind: RemoteHostKind;
   /** Link room id derived from K (hex, 32 chars). */
   roomId: string;
   relayUrl: string;
@@ -1865,6 +1877,7 @@ export type RemotePairingRow = {
   role: RemotePairingRole;
   peer_name: string;
   alias: string | null;
+  host_kind: RemoteHostKind;
   k_sealed: Buffer | null;
   pending_destroy_sealed: Buffer | null;
   room_id: string;
@@ -1887,6 +1900,8 @@ export type RemoteNewPairing = {
   k: Uint8Array;
   relayUrl: string;
   expiresAt?: number | null;
+  /** Defaults to `remotecli`. */
+  hostKind?: RemoteHostKind;
 };
 
 /**
@@ -1999,7 +2014,7 @@ export type RemoteHostPairingStatus = {
 };
 
 /** Controller-side ceremony state. `showing-sas` is the only state in which `sas` is present. */
-export type RemoteControllerPairingState = 'connecting' | 'exchanging' | 'showing-sas' | 'done' | 'failed';
+export type RemoteControllerPairingState = 'connecting' | 'exchanging' | 'showing-sas' | 'awaiting-host-code' | 'done' | 'failed';
 
 /**
  * Controller view of a join in progress or finished. `sas` is the 6 digits the user must type at
@@ -2012,6 +2027,8 @@ export type RemoteControllerPairingStatus = {
   hostName?: string;
   peerId?: string;
   failure?: RemotePairingFailure;
+  /** `awaiting-host-code` only: entries left before the join fails with `host-code-rejected`. */
+  attemptsLeft?: number;
 };
 
 /** What a successful ceremony yields: the 32-byte pairing key K and the other device's unverified name. */
@@ -2056,7 +2073,17 @@ export type RemoteHostPairingCeremony = {
 };
 
 /** Controller ceremony state; `idle` until `start()`. */
-export type RemoteControllerCeremonyState = 'idle' | 'awaiting-host-key' | 'awaiting-reveal' | 'showing-sas' | 'done' | 'failed';
+export type RemoteControllerCeremonyState =
+  | 'idle'
+  | 'awaiting-host-key'
+  | 'awaiting-reveal'
+  | 'showing-sas'
+  | 'awaiting-host-code'
+  | 'done'
+  | 'failed';
+
+/** Which application runs on the paired Host. `sdlc` adds the Host-confirmation code step; `remotecli` is the original ceremony. */
+export type RemoteHostKind = 'remotecli' | 'sdlc';
 
 /**
  * Controller side of the pairing ceremony (state machine, no I/O). `start()` returns the hello
@@ -2070,10 +2097,14 @@ export type RemoteControllerPairingCeremony = {
   /** Unverified Host name from the host-key frame. */
   readonly hostName: string | null;
   readonly failure: RemotePairingFailure | null;
+  /** Host-code entries still allowed (3 at the start); only meaningful for an sdlc Host. */
+  readonly hostCodeAttemptsLeft: number;
   /** Creates the ephemeral key and returns the hello frame; throws if already started. */
   start(): Buffer;
   receive(frame: Uint8Array): Buffer[];
   peerLeft(): Buffer[];
+  /** sdlc Host only: the six digits the Host shows after the SAS was accepted. Reaching 0 attempts fails with `host-code-rejected`. */
+  submitHostCode(input: string): RemoteHostSasResult;
   abort(reason: 'expired' | 'cancelled'): Buffer[];
   takeResult(): RemoteCeremonyResult | null;
 };
@@ -2431,6 +2462,8 @@ export type RemotePeerView = {
   name: string;
   /** The name the user gave this Host on this Controller, or null; the UI shows it instead of `name`. */
   alias: string | null;
+  /** `sdlc` for an sdlc Host: the UI opens it with the sdlc tab instead of the RemoteCLI app. */
+  hostKind: RemoteHostKind;
   state: RemotePeerState;
   lastConnectedAt: number | null;
 };

@@ -49,7 +49,7 @@ export const ROUTE_MODULES: readonly RouteModule[] = [
 
 /** Routers the Remote module mounts itself (`remote.mount(app)`, see `runtime/remote.module.ts`). */
 export const REMOTE_OWN_MODULES: readonly RouteModule[] = [
-  { prefix: '/api/remote', file: 'modules/remote/api/remote.routes.ts', registrations: 16 },
+  { prefix: '/api/remote', file: 'modules/remote/api/remote.routes.ts', registrations: 17 },
   { prefix: '/r', file: 'modules/remote/controller/controller-proxy.routes.ts', registrations: 1 },
 ];
 
@@ -93,7 +93,7 @@ export function mountMismatches(indexSource: string, modules: readonly RouteModu
 }
 
 /** Rows (method x path) the whole inventory expands to (allow + deny). Pinned: a different number is a route change to review. */
-export const EXPECTED_INVENTORY_ROWS = 246;
+export const EXPECTED_INVENTORY_ROWS = 247;
 
 /** The literal-path registrations of `server/index.ts` that are not router mounts (everything else must be in ROUTE_MODULES). */
 export const INDEX_OTHER_LITERALS: ReadonlyArray<{ call: string; note: string }> = [

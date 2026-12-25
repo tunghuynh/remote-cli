@@ -1975,7 +1975,7 @@ test('synchronizeFile uses custom-title from JSONL when no DB custom_name and no
   }
 });
 
-test('synchronizeFile falls back to history.jsonl display when JSONL has no title events', { concurrency: false }, async () => {
+test('synchronizeFile falls back to history.jsonl display when JSONL has no title and no prompt', { concurrency: false }, async () => {
   const tmp = await mkdtemp(path.join(os.tmpdir(), 'claude-sync-fallback-'));
   const workspacePath = path.join(tmp, 'workspace');
   await mkdir(workspacePath, { recursive: true });
@@ -1990,16 +1990,17 @@ test('synchronizeFile falls back to history.jsonl display when JSONL has no titl
       'utf8',
     );
 
-    // Session JSONL with NO ai-title, custom-title, or last-prompt.
-    await writeSessionJsonl(workspacePath, 'test-session-1.jsonl', [
+    // Session JSONL with no title and no typed message of its own.
+    await writeFile(
+      path.join(workspacePath, 'test-session-1.jsonl'),
       JSON.stringify({
-        parentUuid: 'msg-1',
-        isSidechain: false,
-        message: { role: 'assistant', content: [{ type: 'text', text: 'done' }] },
         type: 'assistant',
-        uuid: 'msg-2',
-      }),
-    ]);
+        sessionId: 'test-session-1',
+        cwd: '/workspace/demo',
+        message: { role: 'assistant', content: [{ type: 'text', text: 'done' }] },
+      }) + '\n',
+      'utf8',
+    );
 
     await withIsolatedDatabase(async () => {
       const synchronizer = new ClaudeSessionSynchronizer();
@@ -2017,7 +2018,7 @@ test('synchronizeFile falls back to history.jsonl display when JSONL has no titl
   }
 });
 
-test('synchronizeFile falls back to Untitled Claude Session when all sources are empty', { concurrency: false }, async () => {
+test('synchronizeFile names a session after its first prompt when Claude has no title for it', { concurrency: false }, async () => {
   const tmp = await mkdtemp(path.join(os.tmpdir(), 'claude-sync-untitled-'));
   const workspacePath = path.join(tmp, 'workspace');
   await mkdir(workspacePath, { recursive: true });
@@ -2047,7 +2048,7 @@ test('synchronizeFile falls back to Untitled Claude Session when all sources are
 
       assert.ok(result);
       const session = sessionsDb.getSessionById(result!);
-      assert.equal(session?.custom_name, 'Untitled Claude Session');
+      assert.equal(session?.custom_name, 'first prompt');
     });
   } finally {
     restoreHomeDir();
@@ -2081,13 +2082,9 @@ test('synchronizeFile preserves existing DB custom_name regardless of JSONL and 
     ]);
 
     await withIsolatedDatabase(async () => {
-      // Pre-seed the DB with a custom_name set via CloudCLI sidebar rename.
-      sessionsDb.createSession(
-        'test-session-1',
-        'claude',
-        workspacePath,
-        'Sidebar custom name',
-      );
+      // An indexed session the user then renamed in the sidebar.
+      sessionsDb.createSession('test-session-1', 'claude', workspacePath, 'Indexed name');
+      sessionsDb.updateSessionCustomName('test-session-1', 'Sidebar custom name');
 
       const synchronizer = new ClaudeSessionSynchronizer();
       const result = await synchronizer.synchronizeFile(

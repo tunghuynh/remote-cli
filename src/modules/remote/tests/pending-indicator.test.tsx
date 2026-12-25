@@ -33,8 +33,8 @@ vi.mock('@/modules/remote/utils/tab-bridge', () => ({
 const { RemoteTabsShell } = await import('@/modules/remote/RemoteTabsShell');
 
 const peers: RemotePeer[] = [
-  { peerId: 'peer_one11111', name: 'Laptop', alias: null, state: 'online', lastConnectedAt: null },
-  { peerId: 'peer_two22222', name: 'Server', alias: null, state: 'online', lastConnectedAt: null },
+  { peerId: 'peer_one11111', name: 'Laptop', alias: null, state: 'online', lastConnectedAt: null, hostKind: 'remotecli' },
+  { peerId: 'peer_two22222', name: 'Server', alias: null, state: 'online', lastConnectedAt: null, hostKind: 'remotecli' },
 ];
 
 const openTabs = () => {

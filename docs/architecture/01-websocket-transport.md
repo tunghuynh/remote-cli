@@ -188,11 +188,12 @@ throws is answered with `INTERNAL_ERROR`.**
 | `chat.send` | `sessionId`, `content`, `options` | Resolves the session row, registers the run, dispatches to the provider runtime (`:146-158`). On a session whose previous turn left background work running, Send anyway first asks that owned Claude process and its tasks to stop, then force-stops surviving verified descendants after a 2 s grace period. Cleanup has a 12 s budget and must confirm exit before a replacement query starts. A failure retains the old entry and tasks and rejects the new turn. Unreported results are lost; Queue still waits without replacing the process |
 | `chat.edit-send` | as above plus `anchorId` | Announces `history_truncated`, rewinds or resumes the provider transcript at the anchor, then dispatches (`:314-408`) |
 | `chat.abort` | `sessionId` | Aborts the runtime and emits the terminal `complete` on its behalf (`:415-438`) |
+| `chat.inject` | `sessionId`, `content`, `clientMessageId`, `options.attachments?` | A message sent while a turn runs. The Claude runtime pushes it into that turn's open prompt stream with SDK priority `next`, so the agent reads it right after the tool calls it is running instead of after its final response. Answers `inject_accepted` (same `clientMessageId`) on success; once the turn has reported its result, the stream is closed, so it answers `INJECT_REFUSED` and the composer queues the message for the next turn. Only providers with `supportsMidTurnInject` take it |
 | `chat.stop-task` | `sessionId`, `taskId` | Stops one background task (agent, workflow or backgrounded command) through the provider runtime; the runtime reports the stop on the session's stream |
 | `chat.subscribe` | `sessions: [{ sessionId, lastSeq }]` | Acks with `chat_subscribed`, attaches this socket to a running run — or to a completed one whose session still has background work — and replays what was missed for running runs (`:448-504`) |
 | `chat.permission-response` | `requestId`, `allow`, `updatedInput?`, `message?`, `rememberEntry?` | Resolves one pending tool approval (`:511-522`) |
 
-All six are built in exactly three client files: the composer builds sends, aborts and
+All seven are built in exactly three client files: the composer builds sends, aborts and
 permission answers (`useChatComposerState.ts:825-837`, `:1121-1124`, `:1149-1156`),
 `chat.stop-task` is built by the background-tasks strip's ✕ (`BackgroundTasksStrip.tsx`), and
 `chat.subscribe` is built in `useChatSessionState.ts:668-674` and
@@ -244,6 +245,8 @@ Every code that exists, with the line that emits it:
 | `NO_ACTIVE_RUN` | `:428` | `chat.abort` for a session with nothing running |
 | `TASK_ID_REQUIRED` | | `chat.stop-task` without a task id |
 | `NO_SUCH_TASK` | | `chat.stop-task` for a task the runtime is not tracking (already settled, or never this session's) |
+| `CONTENT_REQUIRED` | | `chat.inject` with neither text nor an attachment |
+| `INJECT_REFUSED` | | `chat.inject` the running turn cannot take (`reason`: `no-active-run`, `unsupported`, `turn-not-accepting`). Not a run failure: the client queues the message and does not clear the spinner |
 | `UNKNOWN_MESSAGE_TYPE` | `:620` | Unrecognised `type` |
 | `INTERNAL_ERROR` | `:626` | Anything thrown out of a handler |
 

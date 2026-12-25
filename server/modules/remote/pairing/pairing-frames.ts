@@ -53,8 +53,14 @@ const ABORT_CODES: Partial<Record<RemotePairingFailure, number>> = {
   expired: 2,
   'sas-attempts-exhausted': 3,
   cancelled: 4,
+  'host-code-rejected': 5,
 };
-const ABORT_REASONS: Record<number, RemotePairingFailure> = { 2: 'expired', 3: 'sas-attempts-exhausted', 4: 'cancelled' };
+const ABORT_REASONS: Record<number, RemotePairingFailure> = {
+  2: 'expired',
+  3: 'sas-attempts-exhausted',
+  4: 'cancelled',
+  5: 'host-code-rejected',
+};
 const ABORT_PROTOCOL_CODE = 1;
 
 const asBuffer = (frame: Uint8Array): Buffer => Buffer.from(frame.buffer, frame.byteOffset, frame.byteLength);
@@ -190,18 +196,27 @@ export const computeCommitment = (nonceH: Uint8Array, publicKeyH: Uint8Array, pu
   return crypto.createHmac('sha256', nonceH).update(publicKeyH).update(publicKeyC).digest();
 };
 
-/** `SHA256(pkC || pkH || Nc || Nh)`: everything both sides must agree on, hashed once. */
+/** The device names a transcript binds when the Host is an sdlc Host. */
+export type PairTranscriptNames = { controllerName: string; hostName: string };
+
+/**
+ * `SHA256(pkC || pkH || Nc || Nh)`: everything both sides must agree on, hashed once. With `names` (an sdlc
+ * Host) the two `[len u8][ascii name]` fields follow, so a relay cannot swap the names the users read.
+ */
 export const computePairTranscript = (
   publicKeyC: Uint8Array,
   publicKeyH: Uint8Array,
   nonceC: Uint8Array,
   nonceH: Uint8Array,
+  names?: PairTranscriptNames,
 ): Buffer => {
   requireLength(publicKeyC, PUBLIC_KEY_BYTES, 'Controller public key');
   requireLength(publicKeyH, PUBLIC_KEY_BYTES, 'Host public key');
   requireLength(nonceC, NONCE_BYTES, 'Controller nonce');
   requireLength(nonceH, NONCE_BYTES, 'Host nonce');
-  return crypto.createHash('sha256').update(publicKeyC).update(publicKeyH).update(nonceC).update(nonceH).digest();
+  const hash = crypto.createHash('sha256').update(publicKeyC).update(publicKeyH).update(nonceC).update(nonceH);
+  if (names) hash.update(encodeName(names.controllerName)).update(encodeName(names.hostName));
+  return hash.digest();
 };
 
 /** Six decimal digits from the first four transcript bytes (bias below 0.03%, irrelevant at 10^-6 odds). */

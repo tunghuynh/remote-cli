@@ -96,6 +96,16 @@ export function createProviderRuntimeService(
       return Boolean(await dependencies.resolveProvider(providerName).runtime.abort(sessionId));
     },
 
+    /** See `IProviderRuntime.injectMessage`; false for a runtime that cannot take a message mid-turn. */
+    async injectMessage(
+      providerName: LLMProvider,
+      sessionId: string,
+      input: { content: string; images?: unknown; files?: unknown; cwd?: string },
+    ): Promise<boolean> {
+      const { runtime } = dependencies.resolveProvider(providerName);
+      return Boolean(await runtime.injectMessage?.(sessionId, input));
+    },
+
     async stopBackgroundTask(providerName: LLMProvider, sessionId: string, taskId: string): Promise<boolean> {
       // A runtime that never holds background work has no task to stop.
       const { runtime } = dependencies.resolveProvider(providerName);
@@ -113,7 +123,8 @@ export function createProviderRuntimeService(
 
     hasBackgroundWork(sessionId: string): boolean {
       return dependencies.listProviders().some((provider) =>
-        (provider.runtime.listBackgroundWork?.() ?? []).some((entry) => entry.sessionId === sessionId));
+        // Busy until the CLI itself says otherwise: a task only presumed over still counts.
+        (provider.runtime.listBackgroundWork?.({ includePresumedOver: true }) ?? []).some((entry) => entry.sessionId === sessionId));
     },
 
     resolveToolApproval(requestId: string, decision: ProviderPermissionDecision): void {

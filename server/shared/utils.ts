@@ -554,6 +554,58 @@ export function createCompleteMessage(opts: {
 }
 
 // ---------------------------
+//----------------- CLAUDE TASK NOTIFICATION UTILITIES ------------
+/**
+ * Reads the trimmed text between `<tagName>` and `</tagName>` in `content`, or `''` when the tag is absent. Only the
+ * first occurrence counts, so a caller reading one `<task-notification>` block should pass that block alone.
+ *
+ * Used by the Claude provider's transcript reader (task notifications in history) and its runtime (queued task
+ * notices on the live stream).
+ */
+export function readTaggedValue(content: string, tagName: string): string {
+  const match = new RegExp(`<${tagName}>([\\s\\S]*?)<\\/${tagName}>`).exec(content);
+  return match ? match[1].trim() : '';
+}
+
+/**
+ * Reads every `<task-notification>` payload one transcript row carries.
+ *
+ * Claude writes the same completion report in two shapes, and which one you get
+ * depends only on when the agent happened to finish:
+ *
+ * - as an ordinary user-role turn, when the queued notification is delivered
+ *   between turns (the harness also logs a contentless `dequeue` for it);
+ * - as a top-level `queue-operation` record whose `content` holds the payload,
+ *   when the harness consumes it inline while the parent turn is still running
+ *   (`remove`), or when the session ends before it is ever delivered
+ *   (`enqueue`).
+ *
+ * The operation names the queue's bookkeeping, not whether the agent finished,
+ * so every queue-operation payload counts. Reading only the user-role shape
+ * loses the majority of them: across the 919 transcripts this was measured on,
+ * 31 of 56 background agent launches report *only* through a queue-operation
+ * record, and their result and status were invisible to every consumer.
+ */
+export function readTaskNotificationTexts(message: AnyRecord): string[] {
+  if (message.type === 'queue-operation') {
+    return typeof message.content === 'string' ? [message.content] : [];
+  }
+
+  if (message.message?.role !== 'user') {
+    return [];
+  }
+
+  const content = message.message.content;
+  if (typeof content === 'string') {
+    return [content];
+  }
+
+  return Array.isArray(content)
+    ? content.filter((part: AnyRecord) => part?.type === 'text').map((part: AnyRecord) => String(part.text ?? ''))
+    : [];
+}
+
+// ---------------------------
 //----------------- SUBAGENT TIMELINE UTILITIES ------------
 /**
  * Longest tool output kept on one subagent activity.
@@ -1279,16 +1331,18 @@ export async function readFileTimestamps(
 // ---------------------------
 //----------------- SESSION SYNCHRONIZER JSONL PARSING HELPERS ------------
 /**
- * Builds a first-seen key/value lookup map from a JSONL file.
+ * Builds a key/value lookup map from a JSONL file.
  *
  * Use this for provider index files where session id -> display name metadata
- * is stored line-by-line. The first value for each key wins, preserving the
- * earliest known label while avoiding repeated map overwrites.
+ * is stored line-by-line. `keep` picks the value of a repeated key: 'first'
+ * (the default) for a log where the earliest row is the one that names a
+ * session, 'last' for an index that records a rename by appending a row.
  */
 export async function buildLookupMap(
   filePath: string,
   keyField: string,
-  valueField: string
+  valueField: string,
+  keep: 'first' | 'last' = 'first'
 ): Promise<Map<string, string>> {
   const lookup = new Map<string, string>();
 
@@ -1314,7 +1368,7 @@ export async function buildLookupMap(
       const key = parsed[keyField];
       const value = parsed[valueField];
 
-      if (typeof key === 'string' && typeof value === 'string' && !lookup.has(key)) {
+      if (typeof key === 'string' && typeof value === 'string' && (keep === 'last' || !lookup.has(key))) {
         lookup.set(key, value);
       }
     }

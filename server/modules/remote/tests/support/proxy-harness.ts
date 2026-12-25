@@ -11,6 +11,7 @@ import { createControllerProxyRoutes } from '../../controller/controller-proxy.r
 import { createPeerRegistry } from '../../controller/peer-registry.service.js';
 import { createReceiveLedger, resolveReceiveBudgets, type ReceiveBudgets } from '../../controller/receive-budget.js';
 import type { RefusedUploadBudgets } from '../../controller/refused-upload-drain.js';
+import type { RemoteHostKind } from '@/shared/types.js';
 import { createTabTokenService } from '../../controller/tab-token.service.js';
 
 import { createTestAccount, logoutEverywhere } from './auth-test-session.js';
@@ -54,6 +55,8 @@ export type ProxyHarnessOptions = {
   refusedUpload?: Partial<RefusedUploadBudgets>;
   /** Expiry (epoch ms) of the first pairing. */
   peerExpiresAt?: number;
+  /** What runs on the first pairing (default: a RemoteCLI Host). */
+  hostKind?: RemoteHostKind;
   /** Use the production route table (real paths) instead of the synthetic one. */
   productionPolicy?: boolean;
 };
@@ -72,7 +75,7 @@ export const withHarness = async (options: ProxyHarnessOptions, run: (harness: P
     const user = { id: account.id, username: account.username };
     const clock = createManualClock(Date.now());
     const store = createMemoryPairingStore(clock.now);
-    const peer = store.add({ role: 'controller', name: 'Host', expiresAt: options.peerExpiresAt ?? null });
+    const peer = store.add({ role: 'controller', name: 'Host', expiresAt: options.peerExpiresAt ?? null, hostKind: options.hostKind });
     const other = store.add({ role: 'controller', name: 'Other Host' });
     const link = createFakeLink('controller');
     if (options.online !== false) {
@@ -106,6 +109,7 @@ export const withHarness = async (options: ProxyHarnessOptions, run: (harness: P
     const router = createControllerProxyRoutes({
       tabs,
       registry: countingRegistry,
+      hostKindOf: registry.hostKindOf,
       maxRequestBodyBytes: options.maxRequestBodyBytes,
       // The tests play the Host with synthetic paths (`/api/projects/slow`, ...).
       evaluateHttp: options.productionPolicy ? undefined : syntheticPathPolicy,

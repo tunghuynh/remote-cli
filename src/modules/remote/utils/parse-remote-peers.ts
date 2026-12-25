@@ -22,7 +22,7 @@ export const parseRemotePeers = (body: unknown): RemotePeer[] => {
   const peers: RemotePeer[] = [];
   for (const entry of body) {
     if (!entry || typeof entry !== 'object') continue;
-    const { peerId, name, alias, state, lastConnectedAt } = entry as Record<string, unknown>;
+    const { peerId, name, alias, state, lastConnectedAt, hostKind } = entry as Record<string, unknown>;
     if (typeof peerId !== 'string' || !PEER_ID_PATTERN.test(peerId)) continue;
     if (typeof name !== 'string' || typeof state !== 'string' || !PEER_STATES.has(state)) continue;
     peers.push({
@@ -31,6 +31,8 @@ export const parseRemotePeers = (body: unknown): RemotePeer[] => {
       // An older server does not send it; blank means "none".
       alias: typeof alias === 'string' && alias.trim() !== '' ? alias : null,
       state: state as RemotePeerState,
+      // An older server does not send it; every Host it knew was a RemoteCLI one.
+      hostKind: hostKind === 'sdlc' ? 'sdlc' : 'remotecli',
       lastConnectedAt:
         typeof lastConnectedAt === 'string' || typeof lastConnectedAt === 'number' ? lastConnectedAt : null,
     });

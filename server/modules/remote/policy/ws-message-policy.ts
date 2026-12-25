@@ -20,6 +20,7 @@ import type { RemoteWsChannel } from '@/shared/types.js';
 // Consumed by: ws-message-policy (matching), policy tests.
 export const CHAT_MESSAGE_TYPES: readonly string[] = [
   'chat.send',
+  'chat.inject',
   'chat.edit-send',
   'chat.abort',
   'chat.stop-task',

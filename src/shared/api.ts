@@ -825,8 +825,11 @@ export const api = {
       post(`/api/remote/host/controllers/${encodeURIComponent(pairingId)}/disconnect`),
     revokeHostPairing: (pairingId: string, password: string) =>
       del(`/api/remote/host/pairings/${encodeURIComponent(pairingId)}`, { password }),
-    joinPeer: (code: string, deviceName: string) =>
-      post('/api/remote/peers/join', { code, deviceName }),
+    joinPeer: (code: string, deviceName: string, hostKind: 'remotecli' | 'sdlc' = 'remotecli') =>
+      post('/api/remote/peers/join', { code, deviceName, hostKind }),
+    confirmJoinHostCode: (joinId: string, code: string) =>
+      post(`/api/remote/peers/join/${encodeURIComponent(joinId)}/host-code`, { code }),
+    sdlcTabStatus: () => get('/sdlc-tab/__status'),
     joinProgress: (joinId: string) =>
       get(`/api/remote/peers/join/${encodeURIComponent(joinId)}`),
     forgetPeer: (peerId: string) => del(`/api/remote/peers/${encodeURIComponent(peerId)}`),

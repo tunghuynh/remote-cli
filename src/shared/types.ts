@@ -1942,6 +1942,9 @@ export type RemotePeerState =
   | 'revoked'
   | 'expired';
 
+/** Product behind a paired Host. */
+export type RemoteHostKind = 'remotecli' | 'sdlc';
+
 /** One paired Host as listed by `GET /api/remote/peers`; the Remote tab bar renders one tab per entry and `peerId` is the only identifier that ever reaches the tab's frame. */
 export type RemotePeer = {
   peerId: string;
@@ -1951,6 +1954,8 @@ export type RemotePeer = {
   alias: string | null;
   state: RemotePeerState;
   lastConnectedAt: string | number | null;
+  /** Which product runs on the Host; an sdlc Host opens its own tab bundle instead of this app. */
+  hostKind: RemoteHostKind;
 };
 
 /** The short-lived tab token returned by `POST /api/remote/peers/:peerId/tab-token`; handed to a Remote tab's frame over its MessagePort and never persisted. */
@@ -2079,6 +2084,8 @@ export type RemoteJoinProgress = {
   sas: string | null;
   peerId: string | null;
   failure: string | null;
+  /** Only while `state` is `awaiting-host-code`: tries left before the join is aborted. */
+  attemptsLeft: number | null;
 };
 
 // ---------------------------
