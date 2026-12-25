@@ -123,7 +123,8 @@ export function createProviderRuntimeService(
 
     hasBackgroundWork(sessionId: string): boolean {
       return dependencies.listProviders().some((provider) =>
-        (provider.runtime.listBackgroundWork?.() ?? []).some((entry) => entry.sessionId === sessionId));
+        // Busy until the CLI itself says otherwise: a task only presumed over still counts.
+        (provider.runtime.listBackgroundWork?.({ includePresumedOver: true }) ?? []).some((entry) => entry.sessionId === sessionId));
     },
 
     resolveToolApproval(requestId: string, decision: ProviderPermissionDecision): void {

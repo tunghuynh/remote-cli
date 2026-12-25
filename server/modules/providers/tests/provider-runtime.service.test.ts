@@ -136,3 +136,19 @@ test('routes permission decisions through provider-owned runtime capabilities', 
     { requestId: 'request-1', sessionId: 'session-1' },
   ]);
 });
+
+test('busy checks count a background task the process table only presumed over', () => {
+  // A wrong guess must not let a queued or new turn take over a process whose command still runs.
+  const calls: unknown[] = [];
+  const runtime = createRuntime({
+    listBackgroundWork(options) {
+      calls.push(options);
+      return options?.includePresumedOver
+        ? [{ sessionId: 's1', tasks: [{ taskId: 't1', toolUseId: 'toolu_t1', taskType: 'local_bash', description: 'x', startedAt: 0 }] }]
+        : [];
+    },
+  });
+  const service = createProviderRuntimeService({ listProviders: () => [createProvider('claude', runtime)] });
+  assert.equal(service.hasBackgroundWork('s1'), true);
+  assert.deepEqual(calls, [{ includePresumedOver: true }]);
+});
