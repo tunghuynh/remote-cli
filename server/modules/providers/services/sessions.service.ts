@@ -7,6 +7,7 @@ import { broadcastSessionUpserted, chatRunRegistry } from '@/modules/websocket/i
 import { providerRegistry } from '@/modules/providers/provider.registry.js';
 import { listBusyClaudeCliSessions } from '@/modules/providers/services/claude-cli-liveness.service.js';
 import { sessionHistoryCache } from '@/modules/providers/services/session-history-cache.service.js';
+import { buildOpeningName } from '@/modules/providers/shared/session-name.js';
 import type {
   BackgroundTaskSummary,
   FetchHistoryOptions,
@@ -99,13 +100,6 @@ type SessionDetails = SessionMeta & {
    */
   agentScope: { agentName: string | null } | null;
 };
-
-const MAX_REMOTECLI_SESSION_NAME_WORDS = 4;
-
-function buildRemoteCliSessionName(initialMessage: string): string {
-  const words = initialMessage.trim().split(/\s+/).filter(Boolean);
-  return words.slice(0, MAX_REMOTECLI_SESSION_NAME_WORDS).join(' ') || 'Untitled Session';
-}
 
 /**
  * Removes one file if it exists.
@@ -320,7 +314,7 @@ export const sessionsService = {
     }
 
     const sessionId = randomUUID();
-    const sessionName = buildRemoteCliSessionName(initialMessage);
+    const sessionName = buildOpeningName(initialMessage) ?? 'Untitled Session';
     sessionsDb.createAppSession(sessionId, provider, normalizedProjectPath, sessionName, agentSnapshot);
 
     return {

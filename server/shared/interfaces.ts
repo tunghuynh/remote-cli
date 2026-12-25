@@ -292,4 +292,10 @@ export interface IProviderSessionSynchronizer {
    * Parses and upserts one provider artifact file without running a full scan.
    */
   synchronizeFile(filePath: string): Promise<string | null>;
+
+  /**
+   * Re-reads the name of one indexed session from its artifacts. Implemented
+   * by the providers whose title can change after a session is first indexed.
+   */
+  refreshSessionName?(sessionId: string): Promise<void>;
 }

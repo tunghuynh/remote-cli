@@ -495,6 +495,17 @@ const addSessionMetaColumns = (db: Database): void => {
 };
 
 /**
+ * Adds `name_source`, which tells a name the user chose from one that was derived.
+ *
+ * Existing rows stay NULL: only their transcripts can tell the two apart, so the
+ * session synchronizer classifies them after migrations have run.
+ */
+const addSessionNameSourceColumn = (db: Database): void => {
+  const columnNames = getTableInfo(db, 'sessions').map((column) => column.name);
+  addColumnToTableIfNotExists(db, 'sessions', columnNames, 'name_source', 'TEXT');
+};
+
+/**
  * Adds the reasoning-effort metadata columns to the custom-model library.
  *
  * Existing rows stay NULL on purpose: no effort levels were ever declared for
@@ -598,6 +609,7 @@ export const runMigrations = (db: Database) => {
     addForkedFromSessionIdColumn(db);
     addSessionAgentProfileColumns(db);
     addSessionMetaColumns(db);
+    addSessionNameSourceColumn(db);
     addRemotePairingAliasColumn(db);
     addRemotePairingHostKindColumn(db);
     ensureProjectsForSessionPaths(db);

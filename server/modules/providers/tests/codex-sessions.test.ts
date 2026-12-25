@@ -130,21 +130,21 @@ test('Codex synchronizer skips sub-agent rollout files', { concurrency: false },
   }
 });
 
-test('Codex synchronizer leaves indexed sessions untitled when no name is available', { concurrency: false }, async () => {
+test('Codex synchronizer names an unnamed indexed thread after its first message', { concurrency: false }, async () => {
   const tempRoot = await mkdtemp(path.join(os.tmpdir(), 'codex-session-sync-indexed-'));
   const workspacePath = path.join(tempRoot, 'workspace');
   await mkdir(workspacePath, { recursive: true });
   const restoreHomeDir = patchHomeDir(tempRoot);
 
   try {
-    // A CLI-created session has no app row; its first user message must NOT be
-    // used as the title, preserving the existing indexing behavior.
-    await writeCodexTranscript(tempRoot, 'codex-indexed-1', workspacePath, 'This prompt should be ignored');
+    // A CLI-created session has no app row and no thread name; Codex's own
+    // resume list shows such a thread by its first message.
+    await writeCodexTranscript(tempRoot, 'codex-indexed-1', workspacePath, 'Explain the build script');
     await withIsolatedDatabase(async () => {
       const synchronizer = new CodexSessionSynchronizer();
       await synchronizer.synchronize();
 
-      assert.equal(sessionsDb.getSessionById('codex-indexed-1')?.custom_name, 'Untitled Codex Session');
+      assert.equal(sessionsDb.getSessionById('codex-indexed-1')?.custom_name, 'Explain the build script');
     });
   } finally {
     restoreHomeDir();

@@ -3,6 +3,15 @@ import path from 'node:path';
 import { readFile } from 'node:fs/promises';
 
 import { sessionsDb } from '@/modules/database/index.js';
+import { isVisibleCodexUserMessage } from '@/modules/providers/list/codex/codex-sessions.provider.js';
+import {
+  addDerivableName,
+  createSessionTitles,
+  isPlaceholderSessionName,
+  needsSessionMessages,
+  reconcileSessionName,
+  type SessionTitles,
+} from '@/modules/providers/shared/session-name.js';
 import {
   buildLookupMap,
   extractFirstValidJsonlData,
@@ -15,7 +24,6 @@ import type { IProviderSessionSynchronizer } from '@/shared/interfaces.js';
 type ParsedSession = {
   sessionId: string;
   projectPath: string;
-  sessionName?: string;
 };
 
 /**
@@ -29,7 +37,7 @@ export class CodexSessionSynchronizer implements IProviderSessionSynchronizer {
    * Scans ~/.codex/sessions and upserts discovered sessions into DB.
    */
   async synchronize(since?: Date): Promise<number> {
-    const nameMap = await buildLookupMap(path.join(this.codexHome, 'session_index.jsonl'), 'id', 'thread_name');
+    const threadNames = await this.readThreadNames();
     const files = await findFilesRecursivelyCreatedAfter(
       path.join(this.codexHome, 'sessions'),
       '.jsonl',
@@ -38,33 +46,12 @@ export class CodexSessionSynchronizer implements IProviderSessionSynchronizer {
 
     let processed = 0;
     for (const filePath of files) {
-      const parsed = await this.processSessionFile(filePath, nameMap);
-      if (!parsed) {
-        continue;
+      if (await this.indexSessionFile(filePath, threadNames)) {
+        processed += 1;
       }
-
-      const existingSession = sessionsDb.getSessionByProviderSessionId(parsed.sessionId)
-        ?? sessionsDb.getSessionById(parsed.sessionId);
-      if (existingSession) {
-        // If session name is untitled and we now have a name, update it
-        if (existingSession.custom_name === 'Untitled Codex Session' && parsed.sessionName && parsed.sessionName !== 'Untitled Codex Session') {
-          sessionsDb.updateSessionCustomName(existingSession.session_id, parsed.sessionName);
-        }
-      }
-
-      const timestamps = await readFileTimestamps(filePath);
-      sessionsDb.createSession(
-        parsed.sessionId,
-        this.provider,
-        parsed.projectPath,
-        parsed.sessionName,
-        timestamps.createdAt,
-        timestamps.updatedAt,
-        filePath
-      );
-      processed += 1;
     }
 
+    this.applyThreadNames(threadNames);
     return processed;
   }
 
@@ -76,31 +63,107 @@ export class CodexSessionSynchronizer implements IProviderSessionSynchronizer {
       return null;
     }
 
-    const nameMap = await buildLookupMap(path.join(this.codexHome, 'session_index.jsonl'), 'id', 'thread_name');
-    const parsed = await this.processSessionFile(filePath, nameMap);
+    return this.indexSessionFile(filePath, await this.readThreadNames());
+  }
+
+  /**
+   * Re-reads the name of one indexed session from the Codex artifacts.
+   */
+  async refreshSessionName(sessionId: string): Promise<void> {
+    const session = sessionsDb.getSessionById(sessionId);
+    if (!session?.jsonl_path || !session.provider_session_id) {
+      return;
+    }
+
+    const threadNames = await this.readThreadNames();
+    const titles = await this.readSessionTitles(
+      session.jsonl_path,
+      session.provider_session_id,
+      threadNames.get(session.provider_session_id),
+      true
+    );
+    if (titles) {
+      reconcileSessionName(sessionId, titles);
+    }
+  }
+
+  private get threadIndexPath(): string {
+    return path.join(this.codexHome, 'session_index.jsonl');
+  }
+
+  /** The current name of each named thread. A rename appends a row, so the last one counts. */
+  private readThreadNames(): Promise<Map<string, string>> {
+    return buildLookupMap(this.threadIndexPath, 'id', 'thread_name', 'last');
+  }
+
+  /** A rename only appends to the index, so threads indexed earlier pick it up here. */
+  private applyThreadNames(threadNames: Map<string, string>): void {
+    for (const [threadId, threadName] of threadNames) {
+      const session = sessionsDb.getSessionByProviderSessionId(threadId);
+      // Rows not classified yet keep their name until their transcript is read.
+      if (session?.provider !== this.provider || session.name_source !== 'auto') {
+        continue;
+      }
+
+      const name = normalizeSessionName(threadName, 'Untitled Codex Session');
+      if (name !== session.custom_name) {
+        sessionsDb.setDerivedSessionName(session.session_id, name);
+      }
+    }
+  }
+
+  /**
+   * Upserts the row of one rollout, then names it from what Codex says.
+   */
+  private async indexSessionFile(
+    filePath: string,
+    threadNames: Map<string, string>
+  ): Promise<string | null> {
+    const parsed = await this.processSessionFile(filePath);
     if (!parsed) {
       return null;
     }
 
+    // App-created sessions are keyed by an app id, so disk-discovered provider
+    // ids must be resolved through the provider-id mapping first.
+    const existing = sessionsDb.getSessionByProviderSessionId(parsed.sessionId)
+      ?? sessionsDb.getSessionById(parsed.sessionId);
+    // A name the user chose is final, so there is nothing to read for it.
+    const titles = existing?.name_source === 'user'
+      ? null
+      : await this.readSessionTitles(
+        filePath,
+        parsed.sessionId,
+        threadNames.get(parsed.sessionId),
+        needsSessionMessages(existing)
+      );
+
+    // createSession only names a row that has no name; renaming one is reconcileSessionName's job.
+    const initialName = existing && !isPlaceholderSessionName(existing.custom_name)
+      ? existing.custom_name ?? undefined
+      : titles?.native ?? titles?.opening;
     const timestamps = await readFileTimestamps(filePath);
-    return sessionsDb.createSession(
+    const sessionId = sessionsDb.createSession(
       parsed.sessionId,
       this.provider,
       parsed.projectPath,
-      parsed.sessionName,
+      normalizeSessionName(initialName, 'Untitled Codex Session'),
       timestamps.createdAt,
       timestamps.updatedAt,
       filePath
     );
+
+    if (titles) {
+      reconcileSessionName(sessionId, titles);
+    }
+
+    return sessionId;
   }
 
   /**
    * Extracts session metadata from one Codex JSONL session file.
    */
-  private async processSessionFile(
-    filePath: string,
-    nameMap: Map<string, string>
-  ): Promise<ParsedSession | null> {
+  private async processSessionFile(filePath: string): Promise<ParsedSession | null> {
     const parsed = await extractFirstValidJsonlData(filePath, (rawData) => {
       const data = rawData as Record<string, unknown>;
       const payload = data.payload as Record<string, unknown> | undefined;
@@ -131,27 +194,7 @@ export class CodexSessionSynchronizer implements IProviderSessionSynchronizer {
       return null;
     }
 
-    // App-created sessions are keyed by an app id, so disk-discovered provider
-    // ids must be resolved through the provider-id mapping first.
-    const existingSession = sessionsDb.getSessionByProviderSessionId(parsed.sessionId)
-      ?? sessionsDb.getSessionById(parsed.sessionId);
-    const existingSessionName = existingSession?.custom_name;
-    if (existingSessionName && existingSessionName !== 'Untitled Codex Session') {
-      return {
-        ...parsed,
-        sessionName: normalizeSessionName(existingSessionName, 'Untitled Codex Session'),
-      };
-    }
-
-    let sessionName = nameMap.get(parsed.sessionId);
-    if (!sessionName) {
-      sessionName = await this.extractLastAgentMessageFromEnd(filePath);
-    }
-
-    return {
-      ...parsed,
-      sessionName: normalizeSessionName(sessionName, 'Untitled Codex Session'),
-    };
+    return parsed;
   }
 
   /**
@@ -173,40 +216,62 @@ export class CodexSessionSynchronizer implements IProviderSessionSynchronizer {
     return typeof source === 'object' && source !== null && 'subagent' in source;
   }
 
-  private async extractLastAgentMessageFromEnd(filePath: string): Promise<string | undefined> {
-    try {
-      const content = await readFile(filePath, 'utf8');
-      const lines = content.split(/\r?\n/);
-
-      for (let index = lines.length - 1; index >= 0; index -= 1) {
-        const line = lines[index]?.trim();
-        if (!line) {
-          continue;
-        }
-
-        let parsed: unknown;
-        try {
-          parsed = JSON.parse(line);
-        } catch {
-          continue;
-        }
-
-        const data = parsed as Record<string, unknown>;
-        const eventType = typeof data.type === 'string' ? data.type : undefined;
-        const payload = data.payload as Record<string, unknown> | undefined;
-        const payloadType = typeof payload?.type === 'string' ? payload.type : undefined;
-        const lastAgentMessage = typeof payload?.last_agent_message === 'string'
-          ? payload.last_agent_message
-          : undefined;
-
-        if (eventType === 'event_msg' && payloadType === 'task_complete' && lastAgentMessage?.trim()) {
-          return lastAgentMessage;
-        }
-      }
-    } catch {
-      // Ignore missing/unreadable files so sync can continue.
+  /**
+   * Reads what Codex says about one thread's name.
+   *
+   * The thread name is the title; the rollout is only needed, and only read,
+   * with `withMessages`. Returns null when it cannot be read.
+   */
+  private async readSessionTitles(
+    filePath: string,
+    threadId: string,
+    threadName: string | undefined,
+    withMessages: boolean
+  ): Promise<SessionTitles | null> {
+    const titles = createSessionTitles();
+    titles.native = threadName;
+    addDerivableName(titles.otherNames, threadName);
+    if (!withMessages) {
+      return titles;
     }
 
-    return undefined;
+    // Indexing used to take the first name a thread was ever given.
+    const firstNames = await buildLookupMap(this.threadIndexPath, 'id', 'thread_name');
+    addDerivableName(titles.otherNames, firstNames.get(threadId));
+
+    let content: string;
+    try {
+      content = await readFile(filePath, 'utf8');
+    } catch {
+      return null;
+    }
+
+    for (const line of content.split('\n')) {
+      if (!line.includes('"user_message"') && !line.includes('"last_agent_message"')) {
+        continue;
+      }
+
+      let data: Record<string, unknown>;
+      try {
+        data = JSON.parse(line) as Record<string, unknown>;
+      } catch {
+        continue;
+      }
+
+      const payload = data.payload as Record<string, unknown> | undefined;
+      if (data.type !== 'event_msg' || !payload) {
+        continue;
+      }
+
+      if (isVisibleCodexUserMessage(payload)) {
+        const prompt = payload.message as string;
+        addDerivableName(titles.opening ? titles.otherNames : titles.openingNames, prompt);
+        titles.opening ??= prompt;
+      } else if (payload.type === 'task_complete') {
+        addDerivableName(titles.otherNames, payload.last_agent_message);
+      }
+    }
+
+    return titles;
   }
 }

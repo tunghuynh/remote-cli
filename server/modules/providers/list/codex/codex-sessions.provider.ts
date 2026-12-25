@@ -57,7 +57,7 @@ function readNonEmptyString(value: unknown): string | undefined {
   return typeof value === 'string' && value.length > 0 ? value : undefined;
 }
 
-function isVisibleCodexUserMessage(payload: AnyRecord | null | undefined): boolean {
+export function isVisibleCodexUserMessage(payload: AnyRecord | null | undefined): boolean {
   if (!payload || payload.type !== 'user_message') {
     return false;
   }

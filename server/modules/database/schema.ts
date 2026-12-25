@@ -134,6 +134,11 @@ CREATE TABLE IF NOT EXISTS sessions (
     -- id mid-run, or equals \`session_id\` for sessions discovered on disk.
     provider_session_id TEXT,
     custom_name TEXT,
+    -- Who chose \`custom_name\`. 'user': set in RemoteCLI (a rename, or the name a
+    -- fork was given), so indexing never replaces it. 'auto': derived, so the
+    -- provider's own title replaces it. NULL: indexed before this column, not
+    -- yet told apart.
+    name_source TEXT,
     project_path TEXT,
     jsonl_path TEXT,
     -- Model and reasoning effort this session runs with. Written when the user
